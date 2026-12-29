@@ -1,0 +1,90 @@
+# EXAMPLE ONLY. This file is not installed and is not registered as a pipeline anywhere.
+# Enabling a recurring job needs operator approval (docs/operations.md, "Scheduler examples").
+#
+# Weekly incremental sync as an Azure Pipelines schedule on a SELF-HOSTED agent on approved company
+# infrastructure. The agent needs: Go 1.27.4 or newer and make (to build), git >= 2.31, network access
+# to the PostgreSQL server, and a PERSISTENT directory for git.data_dir (otherwise every run clones
+# every repository again).
+#
+# Secrets come from a variable group linked to Azure Key Vault. Nothing secret is written in this file,
+# in the configuration file or on a command line: each secret is mapped into the environment of the
+# one step that needs it. The variable NAMES on the left of `env:` must equal the names in the
+# configuration (ado.token_env, jira.token_env, organisation.graph_*_env, storage.database_url_env).
+# Key Vault secret names cannot contain underscores, hence the dashes on the right.
+#
+# Microsoft Graph must use the application identity here; the Azure CLI token is interactive only.
+#
+# This pipeline only READS from Azure DevOps, JIRA and Graph. It does not queue or change any other
+# pipeline.
+
+trigger: none
+pr: none
+
+schedules:
+  - cron: "15 2 * * 1"                 # Mondays 02:15; Azure Pipelines schedules are in UTC
+    displayName: Weekly engineering-analytics sync
+    branches:
+      include: [main]
+    always: true                       # run even when the repository has not changed
+
+pool:
+  name: "<APPROVED_SELF_HOSTED_POOL>"
+
+variables:
+  - group: "<VARIABLE_GROUP_LINKED_TO_KEY_VAULT>"
+  - name: EE_CONFIG                    # non-secret; the scraper reads $EE_CONFIG
+    value: "<ABSOLUTE_PATH_ON_AGENT>/config.yaml"
+
+steps:
+  - checkout: self
+    persistCredentials: false
+
+  - bash: make build
+    displayName: Build scraper
+
+  # Applies pending schema migrations (forward-only, never destructive) and verifies access.
+  - bash: |
+      ./bin/scraper bootstrap && ./bin/scraper doctor
+    displayName: Bootstrap and pre-flight
+    env:
+      ADO_PAT: $(ADO-PAT)
+      JIRA_API_TOKEN: $(JIRA-API-TOKEN)
+      GRAPH_TENANT_ID: $(GRAPH-TENANT-ID)
+      GRAPH_CLIENT_ID: $(GRAPH-CLIENT-ID)
+      GRAPH_CLIENT_SECRET: $(GRAPH-CLIENT-SECRET)
+      ENGINEERING_EXCELLENCE_DATABASE_URL: $(EE-DATABASE-URL)
+
+  - bash: |
+      ./bin/scraper --log-format json sync --quiet
+      code=$?
+      case "$code" in
+        0)
+          ;;
+        2)
+          echo "##vso[task.logissue type=warning]sync finished PARTIAL: some scopes failed (retried from their checkpoints by the next sync) or a configured source was skipped (see the 'skipped' lines above and: scraper status)"
+          echo "##vso[task.complete result=SucceededWithIssues;]partial"
+          ;;
+        3)
+          echo "##vso[task.logissue type=error]sync was interrupted; the next sync continues from the last successful checkpoints"
+          exit 3
+          ;;
+        *)
+          echo "##vso[task.logissue type=error]sync failed with exit status $code"
+          exit "$code"
+          ;;
+      esac
+    displayName: Weekly sync
+    env:
+      ADO_PAT: $(ADO-PAT)
+      JIRA_API_TOKEN: $(JIRA-API-TOKEN)
+      GRAPH_TENANT_ID: $(GRAPH-TENANT-ID)
+      GRAPH_CLIENT_ID: $(GRAPH-CLIENT-ID)
+      GRAPH_CLIENT_SECRET: $(GRAPH-CLIENT-SECRET)
+      ENGINEERING_EXCELLENCE_DATABASE_URL: $(EE-DATABASE-URL)
+
+  # Prints runs, failed units, checkpoints and the coverage summary into the job log (read-only).
+  - bash: ./bin/scraper status
+    displayName: Status after sync
+    condition: always()
+    env:
+      ENGINEERING_EXCELLENCE_DATABASE_URL: $(EE-DATABASE-URL)

@@ -1,0 +1,84 @@
+/* Light / dark switch (theme.js): a compact slider, sun on the left (light), moon on the right (dark).
+   Uses the page's own variables, with fallbacks for the minimal view. */
+
+.theme-slot {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 1px;
+}
+
+.theme-toggle-track {
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 20px;
+  border: 1px solid var(--line-strong, var(--ink-2));
+  border-radius: 999px;
+  background: var(--surface-2, var(--line));
+}
+
+.theme-toggle:hover .theme-toggle-track {
+  border-color: var(--ink-2);
+}
+
+.theme-toggle-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--page);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.theme-toggle[aria-checked="true"] .theme-toggle-knob {
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle-knob {
+    transition: transform 0.15s ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .theme-toggle-track {
+    border-color: ButtonText;
+  }
+
+  .theme-toggle-knob {
+    background: ButtonText;
+    color: ButtonFace;
+  }
+}
+
+@media print {
+  .theme-toggle {
+    display: none;
+  }
+}

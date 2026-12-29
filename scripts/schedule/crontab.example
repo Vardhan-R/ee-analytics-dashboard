@@ -1,0 +1,23 @@
+# EXAMPLE ONLY. This file is not installed and nothing in the project loads it.
+# Enabling a recurring job needs operator approval (docs/operations.md, "Scheduler examples").
+#
+# Weekly incremental sync from cron on an approved host.
+#
+# - The line calls `scraper sync` and checks its exit status: anything but 0 appends a line with the
+#   status to the log (1 error, 2 partial: some scopes failed or a configured source was skipped,
+#   3 interrupted). Alert on that line, or on the absence of a "finished: COMPLETED" summary.
+# - scripts/run-with-env.zsh SOURCES ~/.zshrc to obtain ADO_PAT and JIRA_API_TOKEN. ~/.zshrc can contain
+#   arbitrary commands: acceptable only on the operator's own account. On a server, call bin/scraper
+#   directly from a wrapper that receives the variables from the approved secret store.
+# - Microsoft Graph through the Azure CLI is interactive only; unattended runs need the application
+#   identity.
+# - cron uses the host's time zone and a minimal PATH; git (and az, if used) must be on it.
+# - "%" is special in a crontab and is written "\%".
+# - Replace every /ABSOLUTE/PATH/TO/... and create the log directory first.
+#
+# After approval only:  crontab -e   (paste the two lines below)
+
+PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+
+# m  h  dom mon dow  command                       (Mondays 02:15)
+15 2 * * 1  cd /ABSOLUTE/PATH/TO/ee-analytics && ./scripts/run-with-env.zsh sync --quiet >> /ABSOLUTE/PATH/TO/logs/ee-analytics-sync.log 2>&1 || echo "ee-analytics sync exit status $? (1 error, 2 partial, 3 interrupted) at $(date -u +\%Y-\%m-\%dT\%H:\%M:\%SZ)" >> /ABSOLUTE/PATH/TO/logs/ee-analytics-sync.log

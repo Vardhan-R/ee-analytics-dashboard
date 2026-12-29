@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Engineering activity analytics</title>
+<link rel="icon" href="data:,">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/theme.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<a class="skip" id="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="topbar">
+    <a class="brand" href="#/org">Engineering activity analytics</a>
+    <nav class="primary" aria-label="Primary">
+      <ul class="nav-links" id="nav-links"></ul>
+      <label class="nav-select">
+        <span class="sr-only">View</span>
+        <select id="nav-select"></select>
+      </label>
+    </nav>
+    <p class="data-through" id="data-through"></p>
+    <span class="theme-slot" data-theme-slot></span>
+  </div>
+  <div class="filterbar" id="filterbar" role="group" aria-label="Scope and filters" hidden></div>
+</header>
+
+<main id="main" tabindex="-1" aria-busy="true">
+  <p class="loading">Loading…</p>
+</main>
+
+<footer class="site-footer">
+  <a href="/">Minimal view</a>
+  <a href="/methodology">Methodology</a>
+  <span id="run-info"></span>
+</footer>
+
+<noscript><p class="error">This dashboard needs JavaScript. The methodology page and the CSV exports work without it.</p></noscript>
+</body>
+</html>

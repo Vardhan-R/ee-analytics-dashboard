@@ -1,0 +1,15 @@
+{
+  "scan_id": "00000000-0000-4000-8000-000000000000",
+  "scan_status": "SUCCESS",
+  "pipeline_scan": "26.11.0-0",
+  "engine_version": 20261101,
+  "modules": ["JS files within example-package.zip"],
+  "findings": [
+    {
+      "issue_id": 1000, "severity": 3, "cwe_id": "117", "issue_type": "Improper Output Neutralization for Logs",
+      "files": {"source_file": {"file": "src/example.js", "line": 10, "function_name": "example"}},
+      "flaw_match": {"procedure_hash": "1111111111", "prototype_hash": "2222222222", "flaw_hash": "3333333333", "flaw_hash_count": 1,
+                     "flaw_hash_ordinal": 1, "cause_hash": "4444444444", "cause_hash_count": 1, "cause_hash_ordinal": 1}
+    }
+  ]
+}

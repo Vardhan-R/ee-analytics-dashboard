@@ -32,3 +32,16 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# ---- ee-analytics: local configuration, runtime data and artefacts (never commit)
+/config.yaml
+/var/
+/bin/
+/vendor/
+*.log
+.env.*
+*.dump
+*.sql.gz
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Methodology</title>
+<link rel="icon" href="data:,">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/theme.css">
+</head>
+<body class="doc">
+<header class="site-header">
+  <div class="topbar">
+    <a class="brand" href="/">Engineering activity analytics</a>
+    <nav class="primary" aria-label="Primary">
+      <ul class="nav-links doc-links">
+        <li><a href="/">Dashboard</a></li>
+        <li><a href="/methodology" aria-current="page">Methodology</a></li>
+      </ul>
+    </nav>
+    <span class="theme-slot" data-theme-slot></span>
+  </div>
+</header>
+<main>
+<h1>Methodology</h1>
+<p>Every figure on the dashboard is derived offline from collected Azure DevOps, Git and JIRA records by one versioned calculation (<code>ee-metrics-1.0.0</code>). This page is the short form; the full definitions, algorithms and worked examples are in <code>docs/metrics/</code> of the project.</p>
+<dl>
+  <dt>Time</dt>
+  <dd>Calendar months in UTC and one reporting cutoff (“data through”). The month containing the cutoff is month-to-date. Nothing after the cutoff is counted; a PR closed after it is still open.</dd>
+  <dt>Kinds of measure</dt>
+  <dd><strong>Monthly flow</strong>: events in a month. <strong>Cumulative</strong>: the same events summed over the selected period. <strong>As of</strong>: an inventory at one instant.</dd>
+  <dt>N/A</dt>
+  <dd>Unknown is never shown as zero. An empty denominator, a missing source or an unknown history gives N/A with its reason; a measured zero stays 0. Ratios, means and medians are recomputed from the pooled records of the selection, never from averaged sub-totals.</dd>
+</dl>
+
+<nav aria-label="On this page">
+  <ul>
+    <li><a href="#delivery">Delivery and velocity</a></li>
+    <li><a href="#collaboration">Collaboration</a> · <a href="#review-definitions">two review definitions</a></li>
+    <li><a href="#activity">Activity and people</a></li>
+    <li><a href="#pr-contributions">PR contributions</a> · <a href="#branch-rules">branch rules</a> · <a href="#loc-rules">LOC rules</a></li>
+    <li><a href="#bugs">Initiatives and bugs</a></li>
+    <li><a href="#qa">QA suite and automation</a></li>
+    <li><a href="#analyses">Repository analyses</a></li>
+    <li><a href="#security">Security</a></li>
+    <li><a href="#coverage">Coverage and accessible-data limits</a></li>
+    <li><a href="#interpretation">Interpretation</a></li>
+    <li><a href="#versions">Versions</a></li>
+  </ul>
+</nav>
+
+<section id="delivery" aria-labelledby="h-delivery">
+<h2 id="h-delivery">Delivery and velocity</h2>
+<p>Commit measures use each repository’s <strong>default branch</strong>; a commit belongs to its author in the UTC month of the author time.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Commits</th><td>Human, non-merge commits reachable from the default branch, once per repository and commit; direct pushes included.</td><td>commits · none</td><td>Merge commits and bot accounts are excluded. Commit volume is independent of the LOC filters.</td></tr>
+  <tr><th scope="row">People committing</th><td>Distinct people with at least one such commit.</td><td>people · none</td><td>Only identities verified against the directory are people of the organisation.</td></tr>
+  <tr><th scope="row">Commits per active person</th><td>Commits divided by active person-months.</td><td>commits · active person-months</td><td>A person-month is one person with a commit in one month; a person active in two months counts twice.</td></tr>
+  <tr><th scope="row">LOC added, removed, net</th><td>Filtered text lines of measured commits; net = added − removed, negative values kept.</td><td>lines · sample = commits with line statistics</td><td>Excludes binary, lockfile, minified, generated and vendored files and whole commits above 50,000 changed lines. See <a href="#loc-rules">LOC rules</a>.</td></tr>
+  <tr><th scope="row">LOC per active person-month</th><td>LOC added, removed or net divided by active person-months.</td><td>lines · active person-months</td><td>With partial line statistics the numerator covers measured commits only. N/A when no commit of the selection is measured.</td></tr>
+  <tr><th scope="row">LOC coverage and concentration</th><td>Measured commits as a share of commits; each repository’s share of the selection’s changed lines.</td><td>% · commits; changed lines</td><td>Oversize and unmeasured commits are counted as commits, not as lines.</td></tr>
+  <tr><th scope="row">PRs authored</th><td>Pull requests opened, any target branch and status.</td><td>PRs · none · opening month</td><td>Includes PRs later abandoned.</td></tr>
+  <tr><th scope="row">PRs completed</th><td>Pull requests completed, any target branch.</td><td>PRs · none · completion month</td><td>Not the same as merged; never add the two.</td></tr>
+  <tr><th scope="row">PRs merged into the default branch</th><td>Completed PRs that target the default branch and whose merge commit is verified on it.</td><td>PRs · none · completion month</td><td>Completion time stands in for integration time. Unverifiable merges are not counted.</td></tr>
+  <tr><th scope="row">PRs completed per active person</th><td>PRs completed divided by people who committed or reviewed.</td><td>PRs · active people</td><td>People who only opened PRs are not in the denominator.</td></tr>
+  <tr><th scope="row">Median PR cycle time</th><td>Median time from creation to completion over the completed PRs of the selection.</td><td>duration · completed PRs</td><td>Calendar time, including waiting, weekends and holidays.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section id="collaboration" aria-labelledby="h-collaboration">
+<h2 id="h-collaboration">Collaboration</h2>
+<p>Review participation belongs to the <strong>reviewer</strong> and is counted in the month the PR was <strong>opened</strong>, including feedback given later up to the cutoff.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Review participations (PRs reviewed)</th><td>Distinct reviewer–PR pairs with a comment or a vote by a person other than the PR creator.</td><td>reviewer–PR pairs · none</td><td>A PR reviewed by three people counts three times in a group total.</td></tr>
+  <tr><th scope="row">Approvals given</th><td>Reviewer–PR pairs with an approving vote (“approved” or “approved with suggestions”).</td><td>PRs approved · none</td><td>Where vote events are not retrievable, the reviewer’s standing vote is used.</td></tr>
+  <tr><th scope="row">Review comments written</th><td>Comments written by reviewers, replies included.</td><td>comments · none</td><td>Bots, system messages, the creator’s own comments and edits are not counted. Substance is not judged.</td></tr>
+  <tr><th scope="row">Per active person</th><td>Participations, approvals or comments divided by people who committed or reviewed.</td><td>per person · active people</td><td>Review-only people are in the denominator.</td></tr>
+  <tr><th scope="row">Revisions per reviewed PR</th><td>Pushed revisions that received a comment or a vote from someone other than the creator, per reviewed completed PR.</td><td>revisions · reviewed completed PRs · completion month</td><td>Unreviewed PRs are excluded; PRs with incomplete feedback history are left out and reported.</td></tr>
+  <tr><th scope="row">One-revision share</th><td>Reviewed completed PRs with exactly one reviewed revision.</td><td>% · reviewed completed PRs</td><td>Same exclusions as above.</td></tr>
+  <tr><th scope="row">Average review iterations</th><td>See <a href="#pr-contributions">PR contributions</a>.</td><td>rounds · qualifying PRs with known history</td><td>Comment-only definition.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="review-definitions">Two review definitions</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Aspect</th><th scope="col">Review iterations (comment-only)</th><th scope="col">Reviewed revisions (vote-inclusive)</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Which PRs</th><td>Qualifying PRs: completed into the contribution branch</td><td>All completed PRs</td></tr>
+  <tr><th scope="row">Evidence</th><td>A new comment thread opened by a person other than the creator</td><td>Any comment (replies included) or vote by a person other than the creator</td></tr>
+  <tr><th scope="row">Counted</th><td>Per commenter: distinct material revisions with such a thread</td><td>Distinct pushed revisions with feedback, reviewers pooled</td></tr>
+  <tr><th scope="row">Approval without a comment</th><td>0</td><td>1</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<section id="activity" aria-labelledby="h-activity">
+<h2 id="h-activity">Activity and people</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Headcount</th><td>Everyone below the selected person at any level, from the organisation snapshot used by the run.</td><td>people · none · as of the snapshot</td><td>Earlier membership is unknown; history follows current membership.</td></tr>
+  <tr><th scope="row">Active people</th><td>Distinct people who committed or reviewed in the selection.</td><td>people · none</td><td>Defined by recorded activity, not by capacity or role.</td></tr>
+  <tr><th scope="row">Repositories active / discovered</th><td>Repositories with commits or reviews by the selection, against all repositories found in the project.</td><td>repositories · none</td><td>Discovered includes empty and inaccessible repositories.</td></tr>
+  <tr><th scope="row">Months with commits</th><td>Distinct months in which the selection committed.</td><td>months · none</td><td>Counts months with a commit, not months with any activity.</td></tr>
+  <tr><th scope="row">Own work, reports, total</th><td>The manager’s own work plus each direct report’s subtree equals the total, each person counted once.</td><td>as the measure</td><td>The top of the organisation is excluded from totals unless configured otherwise.</td></tr>
+  <tr><th scope="row">Organisation comparison</th><td>Selected value, the same measure for the whole organisation under the same filters, and 100 × (selected − organisation) / organisation.</td><td>% difference · organisation value</td><td>N/A for an unavailable or zero baseline. Counts are shown as counts, without a difference. No scores or rankings.</td></tr>
+  </tbody>
+</table>
+</div>
+<details>
+  <summary>Personal views: which groups are shown</summary>
+  <p>Three groups are evaluated separately for the selected person, period and repositories: commits and commit LOC, pull requests authored, review participation. A group with any activity is shown, including meaningful zeros inside it. A group with no activity and verified complete collection is hidden; if every group is hidden the page says “No recorded activity for this selection”. A group with no activity but partial collection, or an identity that could not be resolved to one person, is shown as unknown with its reason. Hiding affects only the personal presentation: the person stays in the roster, headcount and team totals. Personal views carry no quality or security rows.</p>
+</details>
+<details>
+  <summary>Restricted values</summary>
+  <p>Access depends on the role. Without the role for employee-level data, personal views are not available and a team can be opened only if it has at least the configured minimum number of people (5 by default). Inside a team view, a month, repository or team row produced by fewer contributors than that minimum is shown as “restricted”; a manager’s own row is always withheld, and further small rows are withheld where they could otherwise be derived by subtracting visible rows from the total. CSV exports follow the same rules.</p>
+</details>
+<details>
+  <summary>Contributors outside the organisation tree</summary>
+  <p>Identities are matched to people by directory object id, verified e-mail address or an explicit operator mapping, never by display name. Contributors verified outside the tree, unmatched and ambiguous identities are kept in a separate list with restricted access and are not part of any team total.</p>
+</details>
+</section>
+
+<section id="pr-contributions" aria-labelledby="h-prs">
+<h2 id="h-prs">PR contributions</h2>
+<p>These measures use <strong>qualifying PRs</strong> only and belong to the <strong>PR creator</strong> in the completion month.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Qualifying completed PRs</th><td>Completed PRs whose target is the repository’s contribution branch at completion.</td><td>PRs · none</td><td>Active and abandoned PRs and PRs into other branches do not qualify.</td></tr>
+  <tr><th scope="row">PR LOC added, removed, net</th><td>Lines of the integrated change of each qualifying PR, all text files.</td><td>lines · sample = PRs with line counts</td><td>A separate series from commit LOC; never add the two. Unknown counts are left out, not zero.</td></tr>
+  <tr><th scope="row">Average review iterations</th><td>Per PR, the mean over commenters of the number of material revisions on which they opened a comment thread; averaged over PRs with equal weight.</td><td>rounds · qualifying PRs with review history</td><td>A proxy: replies are not counted and approvals count zero. Low values are not better.</td></tr>
+  <tr><th scope="row">Average maximum review iterations</th><td>Per PR, the highest such count of any commenter; averaged over PRs.</td><td>rounds · qualifying PRs with review history</td><td>As above.</td></tr>
+  <tr><th scope="row">LOC coverage, PRs with review history</th><td>How many of the qualifying PRs have line counts and retrievable review history.</td><td>PRs · qualifying PRs</td><td>Read every average together with its sample.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="branch-rules">Branch rules</h3>
+<dl>
+  <dt>Default branch</dt>
+  <dd>The repository setting in Azure DevOps. Used for commits, commit LOC and “merged”.</dd>
+  <dt>Contribution branch</dt>
+  <dd>The branch most often targeted by completed PRs in the repository, inferred once from all authors and then fixed; ties and small samples are applied and flagged; an operator can override it with an effective date. It often differs from the default branch.</dd>
+  <dt>Qualifying PR</dt>
+  <dd>A completed PR targeting the contribution branch that applied when it completed. This limits double counting of stacked and promotion PRs; it does not remove cherry-picks or backports.</dd>
+</dl>
+
+<h3 id="loc-rules">LOC rules</h3>
+<dl>
+  <dt>Source of line counts</dt>
+  <dd>Azure DevOps reports changed files, not lines, so lines are measured with Git on a local mirror. File counts are never used as lines.</dd>
+  <dt>PR LOC</dt>
+  <dd>One comparison per PR: the target branch before and after integration, chosen for the merge strategy (merge commit, squash, rebase). All text lines count, including tests, generated files and lockfiles. Ambiguous or unavailable history gives unknown.</dd>
+  <dt>Commit LOC</dt>
+  <dd>Each commit against its parent. Binary files, lockfiles, minified and generated files and vendored folders are excluded; a commit with more than 50,000 added plus removed text lines (before those exclusions) is excluded entirely. Configuration, data exports and unrecognised generated files may remain.</dd>
+  <dt>Renames and binaries</dt>
+  <dd>A renamed file counts only its edited lines; binary content counts no lines.</dd>
+</dl>
+</section>
+
+<section id="bugs" aria-labelledby="h-bugs">
+<h2 id="h-bugs">Initiatives and bugs</h2>
+<p>Bugs are grouped by JIRA project (ticket prefix), mapped team or the whole site, each bug once by its stable id. They are never attributed to a person.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Raw, eligible, excluded, incomplete</th><td>All bugs; bugs not closed as duplicate, cancelled, won’t fix, not a bug or a local equivalent; bugs so closed; eligible bugs whose duration cannot be trusted.</td><td>bugs · none · as of cutoff</td><td>Durations are incomplete until the project’s status mapping is approved by an operator, and for bugs with a status or resolution first seen after that approval.</td></tr>
+  <tr><th scope="row">Average resolved time in running states</th><td>Time from creation in statuses where the development side is working, summed across reopenings, for bugs resolved in the period.</td><td>duration · eligible resolved bugs with complete history</td><td>Pauses in statuses such as QA review or ready for deployment; calendar time otherwise.</td></tr>
+  <tr><th scope="row">Average ongoing time in running states</th><td>The same timer, accrued to the cutoff, for bugs still open.</td><td>duration · eligible open bugs with complete history</td><td>As of the cutoff, whatever period is selected.</td></tr>
+  <tr><th scope="row">Median resolution time (elapsed)</th><td>Median time from creation to effective resolution for bugs resolved in the period.</td><td>duration · eligible resolutions with complete history</td><td>Elapsed time includes paused statuses. Bugs whose history cannot be trusted are left out.</td></tr>
+  <tr><th scope="row">Raised, resolved, open at cutoff</th><td>Eligible bugs created in the month; effectively resolved in the month; unresolved at the cutoff including older bugs.</td><td>bugs · none</td><td>A reopened bug is one bug and returns to open.</td></tr>
+  <tr><th scope="row">Reopened</th><td>Bugs that left a resolved status at least once.</td><td>bugs · eligible bugs with complete history</td><td>Unknown histories are outside the denominator.</td></tr>
+  <tr><th scope="row">Found by automation</th><td>Bugs carrying the configured QA-detection label.</td><td>bugs · eligible bugs with known labels</td><td>A labelling proxy.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Example: 2 days open, 3 days in progress, 4 days in QA review, 2 days reopened, then closed gives 7 days in running states and 11 days elapsed.</p>
+</section>
+
+<section id="qa" aria-labelledby="h-qa">
+<h2 id="h-qa">QA suite and automation</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Active cases by class</th><td>Distinct active test cases of the mapped modules: UI automated, API automated, pending, not feasible, unset, unmapped.</td><td>test cases · none · as of cutoff</td><td>History starts at the first collection; a case in two modules counts once.</td></tr>
+  <tr><th scope="row">Automation coverage</th><td>Automated (UI + API) as a share of automatable (automated + pending).</td><td>% · automatable cases</td><td>Not-feasible and unclassified cases are outside the ratio. Not the same as code coverage.</td></tr>
+  <tr><th scope="row">Classification coverage</th><td>Active cases with a recognised automation value.</td><td>cases · active cases</td><td>Unset and unmapped values lower it; they stay in the active total.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Example: 2 UI, 1 API, 3 pending, 1 not feasible and 1 unset give 8 active cases and 50 % automation coverage.</p>
+</section>
+
+<section id="analyses" aria-labelledby="h-analyses">
+<h2 id="h-analyses">Repository analyses</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Code coverage, unit tests, pass rate</th><td>The latest repository analysis at or before the end of the selected period.</td><td>%, tests, % · one analysis</td><td>N/A when the repository has no analysis at that date or the analysis lacks the measure.</td></tr>
+  <tr><th scope="row">Commit-weighted coverage and pass rate</th><td>Each repository’s value weighted by the selection’s commits there in the period.</td><td>% · commits in repositories reporting the measure</td><td>Repositories without an analysis are outside the denominator; “reporting / touched” shows how many.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Example: repositories with 1 and 3 commits and coverage of 40 % and 80 % give 70 %.</p>
+</section>
+
+<section id="security" aria-labelledby="h-security">
+<h2 id="h-security">Security</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">Open critical and high vulnerabilities</th><td>Distinct static-analysis findings of critical or high severity open at the end of the selected period.</td><td>findings · none · as of</td><td>N/A without an approved findings feed; 0 only when a feed covers the category.</td></tr>
+  <tr><th scope="row">Open dependency alerts</th><td>Distinct open dependency findings at that instant.</td><td>alerts · none · as of</td><td>As above.</td></tr>
+  <tr><th scope="row">Secrets exposed in code</th><td>Distinct secret detections open at that instant; only metadata is kept.</td><td>detections · none · as of</td><td>As above.</td></tr>
+  <tr><th scope="row">Mean time to fix</th><td>Average time from detection to fix for vulnerabilities fixed in the period.</td><td>duration · findings fixed in the period with both dates</td><td>Secret detections are not included.</td></tr>
+  <tr><th scope="row">New Veracode findings on a PR</th><td>Findings on the scan of the final PR revision that are absent from a scan of the exact target commit, by the PR scan’s severity.</td><td>findings · PRs with a usable comparison of qualifying PRs</td><td>One comparison per PR. A severity change is not a new finding. It never opens or closes a branch finding.</td></tr>
+  </tbody>
+</table>
+</div>
+<details>
+  <summary>When a PR comparison is N/A</summary>
+  <ul>
+    <li>no completed scan of this PR available at completion</li>
+    <li>latest completed scan covers an earlier PR revision, not the final one</li>
+    <li>scan result artifact missing or unreadable (totals alone are not comparable)</li>
+    <li>no completed scan of the exact target commit</li>
+    <li>source-head scan: target commit is not an ancestor of the scanned head</li>
+    <li>PR and baseline scans are not comparable (different scan type, modules or rules)</li>
+    <li>finding identities are ambiguous (duplicate fingerprints)</li>
+  </ul>
+  <p>Findings are matched by the scanner’s own flaw fingerprint, never by file, line or scan-local number. A later branch tip or an earlier PR revision is never used as a stand-in.</p>
+</details>
+</section>
+
+<section id="coverage" aria-labelledby="h-coverage">
+<h2 id="h-coverage">Coverage and accessible-data limits</h2>
+<p>The Sources view lists, per source and scope: status, last successful refresh, data through, sample size and gaps. A failed or inaccessible scope is reported as such and never read as zero activity.</p>
+<ul>
+  <li>Only repositories of the configured Azure DevOps project and JIRA issues visible to the collecting account are included.</li>
+  <li>Azure DevOps has no “as of” view: PR status, votes and comments are as last observed. Late comments on old PRs appear after the next reconciliation.</li>
+  <li>Organisation membership is known from the first snapshot onward; earlier history uses current membership.</li>
+  <li>Commit history is that of the default branch at the last fetch; history rewritten earlier is not visible.</li>
+  <li>Comment and description text is not stored; only metadata needed for the counts.</li>
+  <li>Pipeline scan results are retained by Azure Pipelines for about 30 days; older PRs have no scan evidence.</li>
+  <li>The QA inventory has no history before its first collection.</li>
+  <li>Measures whose source is not connected (repository analyses, security feed) stay visible as N/A with the missing source.</li>
+</ul>
+</section>
+
+<section id="interpretation" aria-labelledby="h-interpretation">
+<h2 id="h-interpretation">Interpretation</h2>
+<ul>
+  <li>Commits, lines, PRs and comments are <strong>proxies for recorded activity</strong> in the collected systems. They do not measure effort, value, quality or difficulty, and they miss work done elsewhere (design, analysis, support, pairing, work in other tools).</li>
+  <li>Roles differ: a manager, product manager or QA engineer may rightly have little or no code activity.</li>
+  <li>Lines of code depend on language, generated content and repository conventions; compare trends within a team rather than levels between teams.</li>
+  <li>Review counts reflect policy and style. Few iterations or few comments are not inherently better, and an approval says nothing about whether it was warranted.</li>
+  <li>Averages hide distribution; always read a rate with its denominator and sample size.</li>
+  <li>The dashboard offers neutral comparisons only: no productivity scores, targets or rankings.</li>
+  <li>Quality and security measures describe initiatives, teams, repositories and the organisation, never individuals.</li>
+</ul>
+</section>
+
+<section id="versions" aria-labelledby="h-versions">
+<h2 id="h-versions">Versions</h2>
+<dl>
+  <dt>Metric definitions</dt><dd><code>ee-metrics-1.0.0</code></dd>
+  <dt>Commit LOC policy</dt><dd><code>commit-loc-v1</code> (threshold 50,000 lines)</dd>
+  <dt>Bot and service-account rules</dt><dd><code>bots-v1</code></dd>
+  <dt>Diff configuration</dt><dd><code>git-numstat-v1</code></dd>
+</dl>
+<p>Each published run records its metric version, configuration hash and cutoff; the dashboard footer shows the run in use. Changing a rule, a status mapping or a branch setting takes effect only after an explicit recompute.</p>
+</section>
+</main>
+</body>
+</html>

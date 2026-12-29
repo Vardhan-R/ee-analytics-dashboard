@@ -1,0 +1,144 @@
+# Engineering activity analytics — sample configuration.
+#
+# Copy to config.yaml (git-ignored) and adjust. NO SECRETS BELONG IN THIS FILE: it only names the
+# environment variables that hold them. Values in <angle brackets> are still needed for that connection;
+# a setting left as a placeholder disables the feature with a clear message instead of guessing.
+
+organisation:
+  evp_display_name_hint: "<EVP_DISPLAY_NAME>"      # root shown in the reference report (display only, never used for matching)
+  evp_email_or_object_id: "<EVP_EMAIL_OR_OBJECT_ID>"  # verified e-mail/UPN or Entra object id of the hierarchy root
+  tenant_id: "2bd16c9b-7e21-4274-9c06-7919f7647bbb"   # Entra tenant id (not a secret); labels directory records
+  include_root: false                              # root inclusion rule: is the EVP's own work part of totals?
+
+  # Preferred for unattended runs: an approved application identity (application permission User.Read.All).
+  graph_tenant_id_env: "<GRAPH_TENANT_ID_ENV_NAME>"
+  graph_client_id_env: "<GRAPH_CLIENT_ID_ENV_NAME>"
+  graph_client_secret_env: "<GRAPH_CLIENT_SECRET_ENV_NAME>"
+  # Alternative for a bounded probe: NAME of an environment variable that already holds a Graph access token.
+  graph_access_token_env: ""
+  # Interactive fallback chosen by the operator: the scraper runs
+  #   az account get-access-token --resource-type ms-graph --output json
+  # itself (fixed arguments, token never printed) and refreshes it when it expires. Requires `az login`.
+  graph_use_az_cli: true
+  graph_az_tenant_id: ""
+
+ado:
+  organisation_url: "https://dpwhotfsonline.visualstudio.com"
+  project: Zodiac                                  # only this project is ever read
+  seed_repository_url: "https://dpwhotfsonline.visualstudio.com/Zodiac/_git/zdc-ops-ui"   # bounded probe target
+  token_env: ADO_PAT                               # read-only PAT (Code: Read, Build: Read, Identity: Read)
+  repository_include: []                           # optional exact names; empty = every repository of the project
+  repository_exclude: []
+  max_concurrent: 4
+  rate_per_second: 6
+
+jira:
+  site_url: "https://dpwzodiac.atlassian.net"
+  email: "<JIRA_ACCOUNT_EMAIL>"
+  token_env: JIRA_API_TOKEN
+  bug_scopes:
+    - name: site-bugs
+      jql: 'issuetype = Bug'                       # every bug visible to the account, all projects and modules
+    # - name: custom
+    #   url: "https://dpwzodiac.atlassian.net/issues/?jql=project%20%3D%20PNT%20AND%20issuetype%20%3D%20Bug"
+  seed_issue_urls: []                              # e.g. https://dpwzodiac.atlassian.net/browse/PNT-1234 → all bugs of that project
+  additional_project_keys: []
+  module_field_ids: ["customfield_10118"]          # "Module" multi-select (verified by the probe)
+  qa_detection_labels: ["FoundByAutomation"]       # matched case-insensitively (a lower-case variant exists)
+  # Explicit, operator-approved status classification per project (optional; otherwise use `scraper jira approve`).
+  status_config: []
+  #  - project_key: PNT
+  #    pausing_status_ids: ["10534", "10612", "10535", "10036", "10019", "10610", "10611", "10683"]
+  #    terminal_status_ids: ["10036", "10019", "10610", "10611", "10683"]
+  #    excluded_status_ids: ["10019", "10610", "10611", "10683"]
+  #    excluded_resolution_ids: ["10002", "10001", "10004"]
+  max_concurrent: 3
+  rate_per_second: 4
+
+# QA test inventory (independent of site-wide bug intake).
+qa:
+  enabled: true
+  project_key: PQ                                  # "P&T QA"
+  issue_types: ["Test"]
+  module_ids: []                                   # empty = every module; otherwise module option ids
+  inactive_status_ids: []                          # e.g. the id of "Dropped [QA]" once verified with `scraper probe`
+  automation_field_id: "customfield_10648"         # "Automated"
+  automation_map:                                  # class → option ids (verify with the probe output)
+    U: ["10937"]                                   # UI Automated
+    A: ["10936"]                                   # API Automated
+    P: ["10938"]                                   # Pending Automation
+    N: ["10939"]                                   # Not Feasible
+
+# Team scope mappings by STABLE ids. A lead is accepted only as a verified e-mail/UPN or Entra object id.
+teams:
+  - key: GC_OPS
+    name: "GC-OPS"
+    lead: "<VERIFIED_EMAIL_OR_OBJECT_ID>"          # report associates this team with the hinted person; verify before use
+    lead_hint: "Laxmi Hima Nutulapati"
+    jira_module_ids: ["10249"]                     # module option "GC-OPS"
+    qa_module_ids: ["10249"]
+  - key: CT_OPS
+    name: "CT-OPS"
+    lead: "<VERIFIED_EMAIL_OR_OBJECT_ID>"
+    lead_hint: "Murphy Yip"
+    jira_module_ids: ["10300"]                     # module option "CT-OPS"; sub-modules "(CT OPS)" 14193–14196 pending confirmation
+    qa_module_ids: ["10300"]
+
+sonar:
+  enabled: false                                   # no approved connection details supplied yet
+  base_url: "<SONARQUBE_BASE_URL>"
+  token_env: "<SONARQUBE_TOKEN_ENV_NAME>"
+  projects: []
+  #  - project_key: zodiac.zdc-ops-ui
+  #    branch: ""
+  #    repository: zdc-ops-ui
+
+security:
+  veracode_ci:                                     # reads EXISTING Azure Pipelines runs and artifacts; never runs a pipeline
+    enabled: true
+    definition_name_pattern: '(?i)veracode'
+    artifact_name: veracode-sast-scan-results
+    results_file: results.json
+    filtered_results_file: filtered_results.json
+    baseline_file: baseline.json
+    lookback_days: 35                              # pull-request runs are retained ≈ 30 days
+  feeds: []                                        # approved lifecycle findings exports (see docs/operations.md)
+  #  - source: appsec-export
+  #    path: var/feeds/findings.json
+  #    categories: [sast, dependency, secret]
+
+storage:
+  database_url: "postgresql://127.0.0.1:5432/engineering_excellence"
+  database_url_env: "ENGINEERING_EXCELLENCE_DATABASE_URL"   # optional override
+
+git:
+  enabled: true                                    # native Git fallback for line counts (operator-approved 2026-11-29)
+  data_dir: var/git                                # persistent bare clones (git-ignored)
+  partial_clone_filter: ""                         # e.g. "blob:limit=20m" to skip very large blobs
+  max_concurrent: 2                                # repositories cloned/fetched/diffed at the same time
+  fetch_timeout_minutes: 360                       # overall cap of one fetch (git cannot resume an interrupted fetch)
+  fetch_stall_minutes: 10                          # stop a fetch that shows no progress for this long
+
+collection:
+  overlap_hours: 24
+  schedule: weekly                                 # informational: the cadence the scheduler examples use (nothing is scheduled by the scraper)
+  timezone: UTC                                    # informational: instants, cutoffs and calendar months are always UTC
+  pr_refetch_days: 90                              # rolling re-fetch of recent PR review history
+  reconcile_every_days: 28                         # full inventory reconciliation cadence
+  signature_scope: qualifying                      # or "all" for targeted enrichment of non-qualifying PRs
+  workers: 4
+  detail_workers: 4
+  lease_seconds: 300
+  max_attempts: 5
+  jira_window_days: 31
+
+web:
+  listen: "127.0.0.1:8787"                         # loopback only unless auth_mode is token
+  auth_mode: none                                  # none (loopback) | token | open (no login; needs open_access_approval + TLS)
+  local_role: admin                                # role of the local operator in auth_mode none
+  min_group_size: 5                                # smallest group the viewer role may see
+  tokens: []
+  #  - env: EE_DASHBOARD_ADMIN_TOKEN
+  #    role: admin
+  #  - env: EE_DASHBOARD_VIEWER_TOKEN
+  #    role: viewer

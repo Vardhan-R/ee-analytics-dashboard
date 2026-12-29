@@ -1,0 +1,12 @@
+{
+  "observed_at": "2026-02-25T06:00:00Z",
+  "complete": true,
+  "scope": "default branches (synthetic example)",
+  "findings": [
+    {"id": "EX-001", "repository": "svc", "category": "sast", "severity": "critical", "status": "open", "detected_at": "2026-01-06T10:00:00Z"},
+    {"id": "EX-002", "repository": "svc", "category": "sast", "severity": "high", "status": "fixed", "detected_at": "2026-01-10T10:00:00Z", "fixed_at": "2026-01-20T10:00:00Z"},
+    {"id": "EX-003", "repository": "svc", "category": "dependency", "severity": "medium", "status": "open", "detected_at": "2026-02-01T10:00:00Z"},
+    {"id": "EX-004", "repository": "svc", "category": "secret", "severity": "high", "status": "open", "detected_at": "2026-02-10T10:00:00Z",
+     "metadata": {"rule": "generic-api-key", "matched_secret": "THIS-VALUE-MUST-NEVER-BE-STORED", "line": 12}}
+  ]
+}

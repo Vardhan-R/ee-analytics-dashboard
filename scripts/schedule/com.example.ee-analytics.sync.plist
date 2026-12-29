@@ -1,0 +1,70 @@
+<!--
+  EXAMPLE ONLY. This file is not installed and nothing in the project loads it.
+  Enabling a recurring job needs operator approval (docs/operations.md, "Scheduler examples").
+
+  Weekly incremental sync as a launchd user agent on the operator's own, approved Mac.
+
+  - Runs `scraper sync` through scripts/run-with-env.zsh, which SOURCES ~/.zshrc to obtain ADO_PAT and
+    JIRA_API_TOKEN. ~/.zshrc can contain arbitrary commands: use this only on your own account, knowing
+    what your profile does. On a shared or unattended host do not use the launcher: start bin/scraper
+    directly and inject the variables from the approved secret store.
+  - Microsoft Graph through the Azure CLI needs an interactive `az login` that is still valid; unattended
+    runs need the application identity (docs/decisions-and-blockers.md, blocker 1).
+  - The exit status is checked: anything but 0 is written to the error log and returned to launchd
+    (1 error, 2 partial: some scopes failed or a configured source was skipped, 3 interrupted).
+    `launchctl print gui/$(id -u)/com.example.ee-analytics.sync`
+    shows the last exit status.
+  - StartCalendarInterval uses the Mac's local time zone (Weekday 1 = Monday). The scraper fixes its
+    cutoff in UTC when it starts.
+  - Replace every /ABSOLUTE/PATH/TO/… and create the log directory first.
+
+  After approval only:
+    cp scripts/schedule/com.example.ee-analytics.sync.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.ee-analytics.sync.plist
+  Remove:
+    launchctl bootout gui/$(id -u)/com.example.ee-analytics.sync
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.ee-analytics.sync</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-c</string>
+    <string>/ABSOLUTE/PATH/TO/ee-analytics/scripts/run-with-env.zsh --config /ABSOLUTE/PATH/TO/ee-analytics/config.yaml sync --quiet; code=$?; if (( code != 0 )); then print -u2 -- "ee-analytics sync exit status $code (1 error, 2 partial, 3 interrupted)"; fi; exit $code</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/ABSOLUTE/PATH/TO/ee-analytics</string>
+
+  <!-- Not secret. launchd starts jobs with a minimal PATH; git and az must be found. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>1</integer>
+    <key>Hour</key>
+    <integer>2</integer>
+    <key>Minute</key>
+    <integer>15</integer>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>StandardOutPath</key>
+  <string>/ABSOLUTE/PATH/TO/logs/ee-analytics-sync.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/ABSOLUTE/PATH/TO/logs/ee-analytics-sync.err.log</string>
+</dict>
+</plist>
