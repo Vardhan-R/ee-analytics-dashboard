@@ -666,3 +666,16 @@ func SetContributionBranch(ctx context.Context, tx pgx.Tx, repoID int64, ref str
 	}
 	return Audit(ctx, tx, actor, "contribution_branch.set", fmt.Sprintf("repo:%d", repoID), map[string]any{"ref": ref, "from": from, "reason": reason})
 }
+
+// IntegrationRef is the branch commits and merges are measured on: the current contribution branch when one is set
+// (inferred or manual), else the default ref. The teams integrate into a development branch and rarely release into
+// the default branch, so measuring on the default ref would show almost nothing.
+func IntegrationRef(ctx context.Context, db DB, repoID int64, defaultRef string) (string, error) {
+	var ref string
+	err := db.QueryRow(ctx, `SELECT ref FROM contribution_branch WHERE repo_id = $1 AND effective_to IS NULL
+		ORDER BY effective_from DESC, id DESC LIMIT 1`, repoID).Scan(&ref)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && ref == "") {
+		return defaultRef, nil
+	}
+	return ref, err
+}

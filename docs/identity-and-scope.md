@@ -43,11 +43,13 @@ if they return.
 
 ### Forced members and hidden accounts
 
-- `organisation.forced_under_root`: people (verified e-mail/UPN or Entra object id) whom the directory places
-  outside the root's reporting tree. Each one is attached directly under the root, together with their own
-  reports, when the hierarchy is snapshotted. Someone already in the tree stays under their real manager.
-  `config.example.yaml` carries the operator decision of 2026-11-30 (Yash Singhal). This takes effect at the next
-  organisation snapshot (`discover` / `backfill` / `sync` with the `graph` source).
+- `organisation.forced_members`: people (`person`, verified e-mail/UPN or Entra object id) whom the directory places
+  outside the root's reporting tree. Each one is attached, together with their own reports, under the configured
+  `manager` when the hierarchy is snapshotted. That manager must be in the tree; the root is used when no manager is
+  given or the manager is not in the tree (recorded as a `forced_manager_missing` anomaly). Someone already in the
+  tree stays under their real manager. `config.example.yaml` carries the operator decision of 2026-11-30: Yash
+  Singhal under Laxmi Hima Nutulapati. This takes effect at the next organisation snapshot (`discover` / `backfill`
+  / `sync` with the `graph` source).
 - `organisation.hidden_display_names`: exact display names of directory accounts, typically service accounts, that
   are left out of the organisation tree on the dashboard and out of the people metrics are attributed to (the
   example lists "Controltower support Jira"). The tree takes effect when the dashboard starts. Attribution changes at

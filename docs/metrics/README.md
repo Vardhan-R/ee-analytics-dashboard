@@ -12,7 +12,7 @@ worked examples, limitations, code and tests):
 
 | Page | Covers |
 |---|---|
-| [branch-selection.md](branch-selection.md) | default ref vs contribution branch, inference, overrides, what a qualifying PR is |
+| [branch-selection.md](branch-selection.md) | contribution branch (where commits, LOC and merges are measured) vs default ref, inference, overrides, what a qualifying PR is |
 | [pr-counts.md](pr-counts.md) | PRs authored / completed / merged, cycle time, reviewer–PR participation, reviewed revisions |
 | [loc.md](loc.md) | qualifying-PR LOC and filtered commit LOC (two series that are never summed) |
 | [review-iterations.md](review-iterations.md) | comment-based review iterations `R_c`, material revision epochs |
@@ -44,7 +44,7 @@ worked examples, limitations, code and tests):
 
 | Measure (key) | Unit · kind · bucket | Numerator / denominator | Attribution | Missing data | Source → derived | Computed by | Pinned by |
 |---|---|---|---|---|---|---|---|
-| Commits (`commits`) | commits · flow · month of author time | default-ref commits with `counted = true` (one per repository/SHA, non-merge, human author) / — | commit author (verified identity); subtree = sum of members | measured `0`; missing collection shows under Sources and as personal group `unknown` | `commit_ref.(ref, removed_at)`, `git_commit.(sha, parent_shas, author_identity_id, author_at)` → `m_commit.(counted, skip_reason, month)` | `builder.buildCommits`, `accumulator.add` | `TestSubtreeRollupReconciles` (9), `TestEndToEndBackfillSyncAndRecovery` (6) |
+| Commits (`commits`) | commits · flow · month of author time | integration-branch (contribution branch, else default ref) commits with `counted = true` (one per repository/SHA, non-merge, human author) / — | commit author (verified identity); subtree = sum of members | measured `0`; missing collection shows under Sources and as personal group `unknown` | `commit_ref.(ref, removed_at)`, `git_commit.(sha, parent_shas, author_identity_id, author_at)` → `m_commit.(counted, skip_reason, month)` | `builder.buildCommits`, `accumulator.add` | `TestSubtreeRollupReconciles` (9), `TestEndToEndBackfillSyncAndRecovery` (6) |
 | People committing (`commit_people`) | people · distinct count · period or month | distinct actors with ≥ 1 counted commit / — | selection | `0` | `m_commit.actor_key` | `accumulator.finish` | `TestSubtreeRollupReconciles` (4) |
 | Active person-months (`person_months`) | person-months · count · period | distinct (person, month) pairs with ≥ 1 counted commit / — | selection | `0` | `m_commit.(actor_key, month)` | `accumulator.add/finish` | `TestSubtreeRollupReconciles` (7) |
 | Commits per active person-month (`rates.commits_per_pm`) | commits · rate | `commits` / `person_months` | selection | `no commit-active person-months in this selection` | as above | `Agg.computeRates` | `TestSubtreeRollupReconciles` |
@@ -54,7 +54,7 @@ worked examples, limitations, code and tests):
 | Churn share of a repository (`repos[].churn_share_pct`) | % · rate | 100 × (added + removed in the repository) / (added + removed in the selection) | repository within the selection | `no measured churn in this selection` | `m_commit.(added, removed, repo_id)` | `Dataset.repoRows` | `TestSubtreeRollupReconciles` (50,251 of 50,281 changed lines = 99.94 %; shares sum to 100) |
 | PRs authored (`prs_authored`) | PRs · flow · opening month | PRs created before the cutoff, any status, any target / — | PR creator | `0` | `pull_request.(creator_identity_id, created_at)` → `m_pr.(actor_key, open_month)` | `builder.buildRepoPRs`, `Dataset.loadFacts` | `TestSubtreeRollupReconciles` (7) |
 | PRs completed (`prs_completed`) | PRs · flow · completion month | PRs with status `completed` and `closed_at ≤ cutoff`, any target / — | PR creator | `0` | `pull_request.(status, closed_at)` → `m_pr.(completed, close_month)` | same | `TestSubtreeRollupReconciles` (6) |
-| PRs merged into the default branch (`prs_merged`) | PRs · flow · completion month (proxy for integration time) | completed PRs that target the default ref and whose merge commit is verified on it / — | PR creator | not merged with evidence `unverified:…` (never guessed) | `pull_request.(target_ref, last_merge_commit_sha)`, `repo_default_ref`, `commit_ref` → `m_pr.(merged, merge_evidence)` | `buildRepoPRs`, `defaultRefAt` | `TestReviewDefinitionsAndPRContributions`, `TestEndToEndBackfillSyncAndRecovery` (2) |
+| PRs merged into the contribution branch (`prs_merged`) | PRs · flow · completion month (proxy for integration time) | completed PRs that target the integration branch effective at completion (contribution branch, else default ref) and whose merge commit is verified on it / — | PR creator | not merged with evidence `unverified:…` (never guessed) | `pull_request.(target_ref, last_merge_commit_sha)`, `repo_default_ref`, `commit_ref` → `m_pr.(merged, merge_evidence)` | `buildRepoPRs`, `defaultRefAt` | `TestReviewDefinitionsAndPRContributions`, `TestEndToEndBackfillSyncAndRecovery` (2) |
 | PRs completed per active person (`rates.completed_per_active`) | PRs · rate | `prs_completed` / `active_people` | selection | `nobody committed or reviewed in this selection` | as above | `Agg.computeRates` | `TestSubtreeRollupReconciles` (6 / 6) |
 | Median PR cycle time (`rates.cycle_median_seconds`) | seconds (shown as a duration) · rate · completion month | median of `closed_at − created_at` over the pooled completed PRs; N = samples | PR creator | `no completed PRs` | `pull_request.(created_at, closed_at)` → `m_pr.cycle_seconds` | `MedianInt64`, `Agg.computeRates` | `TestSubtreeRollupReconciles` (2 days, n = 6), `TestMedianRatioAndRelativeDiff` |
 
@@ -173,7 +173,7 @@ the next collection run, which re-measures every commit and PR diff whose stored
    own work + direct-report subtrees = total.
 4. **Negative net LOC is preserved**, as are commits whose additions and deletions offset.
 5. **Two LOC series, never summed.** Qualifying-PR LOC (integrated change on the contribution branch, all text
-   files) and filtered commit LOC (default-ref commits, path exclusions, 50,000-line rule) overlap by construction.
+   files) and filtered commit LOC (contribution-branch commits, path exclusions, 50,000-line rule) overlap by construction.
 6. **Two review definitions.** Comment-only review iterations (qualifying PRs) and vote-inclusive reviewed
    revisions / participations (all PRs) answer different questions; a vote-only review gives one reviewed
    revision and zero iterations.

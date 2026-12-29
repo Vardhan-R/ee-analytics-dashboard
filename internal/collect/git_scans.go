@@ -54,7 +54,7 @@ func toFileStats(files []gitx.FileStat) []storage.FileStat {
 }
 
 // handleGit maintains the persistent bare clone of one repository and derives from it:
-//   - every commit reachable from the default ref (parents, author/committer identity and time),
+//   - every commit reachable from the integration branch (contribution branch, else default ref; parents, author/committer identity and time),
 //     with reachability reconciled after force-pushes or a default-branch change;
 //   - per-file line statistics of each commit against its first parent (empty tree for root commits);
 //   - the integrated before/after diff of every completed PR (merge, squash and rebase strategies).
@@ -81,6 +81,11 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 		_ = storage.SaveGitState(ctx, d.Store.Pool, p.RepoID, "EMPTY", "no default ref", "", "", at)
 		return uc.Complete(ctx, progress{Note: "empty repository"}, nil)
 	}
+	// Commits are enumerated on the integration branch (contribution branch), not the default ref.
+	intRef, err := storage.IntegrationRef(ctx, d.Store.Pool, p.RepoID, repo.DefaultRef)
+	if err != nil {
+		return err
+	}
 	release, err := d.gitSlot(ctx)
 	if err != nil {
 		return err
@@ -105,12 +110,12 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 		_ = storage.SaveGitState(ctx, d.Store.Pool, p.RepoID, "FAILED", err.Error(), "", "", at)
 		return fmt.Errorf("fetch %s: %w", repo.Name, err)
 	}
-	tip, ok, err := r.ResolveRef(ctx, repo.DefaultRef)
+	tip, ok, err := r.ResolveRef(ctx, intRef)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		_ = storage.SaveGitState(ctx, d.Store.Pool, p.RepoID, "EMPTY", "default ref "+repo.DefaultRef+" not present on the remote", "", "", at)
+		_ = storage.SaveGitState(ctx, d.Store.Pool, p.RepoID, "EMPTY", "default ref "+intRef+" not present on the remote", "", "", at)
 		return uc.Complete(ctx, progress{Note: "default ref missing"}, nil)
 	}
 	state, err := storage.GetGitState(ctx, d.Store.Pool, p.RepoID)
@@ -119,7 +124,7 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 	}
 	var exclude []string
 	full := true
-	if state.DefaultRef == repo.DefaultRef && state.DefaultTipSHA != "" {
+	if state.DefaultRef == intRef && state.DefaultTipSHA != "" {
 		if has, _ := r.HasCommit(ctx, state.DefaultTipSHA); has {
 			if anc, aerr := r.IsAncestor(ctx, state.DefaultTipSHA, tip); aerr == nil && anc {
 				exclude, full = []string{state.DefaultTipSHA}, false // fast-forward: only new commits
@@ -146,7 +151,7 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 			}
 			total += int64(len(rows))
 			return uc.Checkpoint(ctx, progress{Items: total, Note: "commits"}, func(tx pgx.Tx) error {
-				return storage.SaveCommits(ctx, tx, p.RepoID, repo.DefaultRef, rows, at)
+				return storage.SaveCommits(ctx, tx, p.RepoID, intRef, rows, at)
 			})
 		})
 		if err != nil {
@@ -155,7 +160,7 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 		if full {
 			// History was rewritten or the default ref changed: drop memberships that are no longer reachable.
 			if err := uc.Checkpoint(ctx, progress{Items: total, Note: "reconcile reachability"}, func(tx pgx.Tx) error {
-				_, err := storage.ReconcileRefMembership(ctx, tx, p.RepoID, repo.DefaultRef, reachable, at)
+				_, err := storage.ReconcileRefMembership(ctx, tx, p.RepoID, intRef, reachable, at)
 				return err
 			}); err != nil {
 				return err
@@ -166,7 +171,7 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 	// Line statistics per commit (first parent, or the empty tree for a root commit).
 	after := ""
 	for {
-		todo, err := storage.CommitsWithoutStat(ctx, d.Store.Pool, p.RepoID, repo.DefaultRef, after, gitx.DiffConfigVersion, 200)
+		todo, err := storage.CommitsWithoutStat(ctx, d.Store.Pool, p.RepoID, intRef, after, gitx.DiffConfigVersion, 200)
 		if err != nil {
 			return err
 		}
@@ -235,7 +240,7 @@ func (d *Deps) handleGit(ctx context.Context, uc *orchestrator.UnitContext) erro
 		}
 	}
 	return uc.Complete(ctx, progress{Items: total}, func(tx pgx.Tx) error {
-		return storage.SaveGitState(ctx, tx, p.RepoID, "OK", "", repo.DefaultRef, tip, d.now())
+		return storage.SaveGitState(ctx, tx, p.RepoID, "OK", "", intRef, tip, d.now())
 	})
 }
 

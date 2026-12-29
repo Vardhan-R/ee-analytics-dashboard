@@ -9,14 +9,14 @@ Two **separate** line-count series exist. They are shown in separately labelled 
 
 | | Qualifying-PR LOC | Filtered commit LOC |
 |---|---|---|
-| Question | how large was the integrated change of each reviewed PR? | how much text changed on the default branch, month by month? |
-| Unit of work | completed PR into the contribution branch | human, non-merge commit reachable from the default ref (direct pushes included) |
+| Question | how large was the integrated change of each reviewed PR? | how much text changed on the contribution branch, month by month? |
+| Unit of work | completed PR into the contribution branch | human, non-merge commit reachable from the integration branch: the contribution branch, else the default ref (direct pushes included) |
 | Diff | one diff per PR: target before → target after integration, chosen per merge strategy | one diff per commit: first parent (empty tree for a root commit) → commit |
 | Files | all text files (source, tests, generated, lockfiles …) | text files minus vendored, lockfile, minified and generated paths; whole commit dropped above 50,000 raw lines |
 | Attribution | PR creator, completion month | commit author, UTC month of the author time |
 | Shown as | PR contributions table | delivery trend, tree, comparison, repositories |
 
-Why never summed: the commits of a merged PR are themselves on the default branch whenever the two refs coincide,
+Why never summed: the commits of a merged PR are themselves on the contribution branch,
 so the same lines appear in both series. In the end-to-end fixture PR 1 integrates +22 −0 while its two branch
 commits are counted as +20 and +3 −1 in the commit series.
 
@@ -39,7 +39,7 @@ LOC per active person-month = Σ lines / person-months
 
 | Field | Use |
 |---|---|
-| `git_commit.(sha, parent_shas, author_identity_id, author_at)`, `commit_ref.(ref, removed_at)` | commits on the default ref, merge detection, author, month |
+| `git_commit.(sha, parent_shas, author_identity_id, author_at)`, `commit_ref.(ref, removed_at)` | commits on the integration branch, merge detection, author, month |
 | `commit_stat.(status, diff_base, diff_base_sha, diff_config, reason)` | measurement status and provenance (`first-parent` / `empty-tree`) |
 | `commit_file_stat.(path, old_path, change_type, added, removed, is_binary)` | per-file line statistics the policy is applied to |
 | `pull_request.(merge_strategy, last_merge_target_sha, last_merge_commit_sha)` | integrated before/after commits |
@@ -106,8 +106,9 @@ Measured for every completed PR of every target, so a branch-rule change needs n
 
 ### C. Filtered commit LOC (`collect.handleGit`, `builder.buildCommits`, `LOCPolicy.Filter`)
 
-1. Enumerate every commit reachable from the tip of the default ref (all parents, not first-parent only) and keep
-   reachability reconciled after force-pushes or a default-branch change. Each repository/SHA exists once.
+1. Enumerate every commit reachable from the tip of the integration branch (`storage.IntegrationRef`: the current
+   contribution branch, else the default ref; all parents, not first-parent only) and keep reachability reconciled
+   after force-pushes or a change of that branch. Each repository/SHA exists once.
 2. Measure each commit against its first parent, or the empty tree for a root commit (`commit_stat`). Commits
    without a statistic, with status `ERROR`, or measured under another diff configuration version are
    (re-)measured (`storage.CommitsWithoutStat`).
@@ -208,7 +209,7 @@ line counts). The repository export prints the stored sums next to `churn_share_
   commit series (the dashboard states this in the scope note).
 - LOC per active person-month divides measured lines by **all** commit-active person-months; with partial
   line-stat coverage the rate is a lower bound. It becomes N/A only when no commit is measured.
-- Commit membership is that of the current default ref as of the last fetch; history rewritten before the first
+- Commit membership is that of the current integration branch as of the last fetch; history rewritten before the first
   fetch is invisible, and a recompute at an earlier cutoff filters by author time only.
 - An unrecorded merge strategy is planned as a merge commit (older PRs); it is measured only when the head's
   first parent is the recorded target commit or the head is a true merge commit.

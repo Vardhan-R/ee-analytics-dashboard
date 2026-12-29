@@ -220,7 +220,7 @@ func Binary(path string) storage.FileStat {
 	return storage.FileStat{Path: path, ChangeType: "M", Binary: true}
 }
 
-// CommitSpec describes a commit on a repository's default ref.
+// CommitSpec describes a commit on a repository branch (the integration branch counts; see storage.IntegrationRef).
 type CommitSpec struct {
 	Repo, Label string // Label → SHA
 	AuthorEmail string // "" = Email(Author)

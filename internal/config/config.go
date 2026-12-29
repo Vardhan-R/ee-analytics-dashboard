@@ -59,13 +59,20 @@ type Organisation struct {
 	GraphAzTenantID      string `yaml:"graph_az_tenant_id" json:"graph_az_tenant_id"`
 	GraphBaseURL         string `yaml:"graph_base_url" json:"graph_base_url"`
 	MaxPeople            int    `yaml:"max_people" json:"max_people"`
-	// ForcedUnderRoot lists people (verified e-mail/UPN or Entra object id) who are attached directly under the root,
-	// together with their own reports, when the directory places them outside the root's reporting tree. Operator
-	// decision; someone already in the tree stays under their real manager.
-	ForcedUnderRoot []string `yaml:"forced_under_root" json:"forced_under_root"`
+	// ForcedMembers attaches people whom the directory places outside the root's reporting tree, together with their
+	// own reports, under a chosen manager of the tree (operator decision). Someone already in the tree stays under their
+	// real manager.
+	ForcedMembers []ForcedMember `yaml:"forced_members" json:"forced_members"`
 	// HiddenDisplayNames lists exact directory display names (service accounts and the like) that are left out of the
 	// organisation tree and of the people metrics are attributed to.
 	HiddenDisplayNames []string `yaml:"hidden_display_names" json:"hidden_display_names"`
+}
+
+// ForcedMember is one forced reporting line. Both are verified e-mail/UPN or Entra object ids. An empty Manager means
+// the root; a Manager who is not in the tree at snapshot time also falls back to the root and is recorded as an anomaly.
+type ForcedMember struct {
+	Person  string `yaml:"person" json:"person"`
+	Manager string `yaml:"manager" json:"manager"`
 }
 
 // ADO is the Azure DevOps scope.

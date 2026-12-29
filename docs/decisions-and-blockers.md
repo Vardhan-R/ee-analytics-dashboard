@@ -63,6 +63,12 @@ It deliberately avoids claiming production readiness — see [Readiness](#readin
 15. **A configured source that cannot be collected makes the run partial** (exit status 2), so a scheduled job with a
     missing credential cannot stay green.
 
+**Integration branch (2026-12-29, operator decision).** Commits, filtered commit LOC and "merged" are measured on
+each repository's contribution branch (the integration branch; the default ref when no contribution branch is known),
+not on the default ref as first built: 93 of 156 non-empty repositories integrate into a branch other than their
+default, so default-ref measurement left most work out. The item above describing the default-ref "merged" rule is
+superseded; see `docs/metrics/branch-selection.md`.
+
 ## 3. Departures from the brief
 
 | Brief | Implementation | Why |

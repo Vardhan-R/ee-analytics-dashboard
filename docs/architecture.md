@@ -104,7 +104,7 @@ repair touch the same entity.
 | `pull_request` | unique `(repo_id, pr_number)` | update only `WHERE pull_request.observed_at <= EXCLUDED.observed_at` |
 | `pr_reviewer` | `(pull_request_id, identity_id)` | replaced with each applied pull-request observation |
 | `pr_iteration`, `pr_thread`, `pr_comment` | `(pull_request_id, iteration_id)`, `(pull_request_id, thread_id)`, `(pull_request_id, thread_id, comment_id)` | replaced as one set per pull request, only when `detail_observed_at IS NULL OR detail_observed_at <= new` |
-| `repo_git_state` | `repo_id` | last fetch outcome and last fully processed default-ref tip |
+| `repo_git_state` | `repo_id` | last fetch outcome and last fully processed integration-branch tip (column names say `default_ref`) |
 | `git_commit` | `(repo_id, sha)` | immutable; a conflict only fills a missing author identity |
 | `commit_ref` | `(repo_id, ref, sha)` | re-observed membership clears `removed_at`; reconciliation sets it |
 | `commit_stat`, `commit_file_stat` | `(repo_id, sha)`, `(repo_id, sha, path)` | replaced per SHA; measured only when missing or previously `ERROR` |
@@ -147,7 +147,7 @@ the site, commit SHA within a repository, analysis id within a SonarQube project
 |---|---|---|
 | `metric_run` | `id`; partial unique index allowing one `PUBLISHED` row | metric version, configuration hash, cutoff, pinned `org_snapshot_id`, root rule, trigger, `input_digest`, `output_digest`, frozen `context` |
 | `m_actor` | `(run_id, identity_id)` | classification of every source identity with its `method` |
-| `m_commit` | `(run_id, repo_id, sha)` | default-ref commits: author, month, counted or not, filtered line statistics, exclusions |
+| `m_commit` | `(run_id, repo_id, sha)` | integration-branch commits (contribution branch, else default ref): author, month, counted or not, filtered line statistics, exclusions |
 | `m_pr` | `(run_id, pull_request_id)` | every pull request: report measures (including `revision_by_time`, the feedback events placed on a revision by publication time) and qualifying-PR measures |
 | `m_pr_commenter`, `m_pr_review` | `(run_id, pull_request_id, identity_id)` | review rounds per commenter; reviewer participation |
 | `m_bug` | `(run_id, site, issue_id)` | one row per bug: state, eligibility, running and elapsed seconds, completeness |

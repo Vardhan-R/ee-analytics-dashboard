@@ -189,8 +189,9 @@ scope and compares it with what is stored:
 An inception backfill by creation windows counts as a reconciliation.
 
 **Git reachability.** `git fetch --prune --force` updates the bare clone. If the previously processed tip is no
-longer an ancestor of the default ref (force-push), or the default ref changed, all commits reachable from the
-new tip are enumerated and memberships that are no longer reachable get `commit_ref.removed_at`; they stop
+longer an ancestor of the integration branch (force-push), or the integration branch changed (a new or overridden
+contribution branch, or a new default ref where none is known), all commits reachable from the new tip are
+enumerated and memberships that are no longer reachable get `commit_ref.removed_at`; they stop
 counting. The clone is never garbage-collected, so such commits stay available for pull-request diffs. Line
 statistics are computed once per commit; `UNAVAILABLE` pull-request diffs are retried on later runs because a
 later fetch may bring the commits.

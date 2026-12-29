@@ -5,7 +5,7 @@ Part of the [metric catalogue](README.md). Metric version `ee-metrics-1.0.0`.
 ## Purpose
 
 The report-scope PR series describe pull-request activity on **every** PR of an approved repository, whatever its
-target branch: how many PRs were opened, completed and verifiably merged into the default branch, how long they
+target branch: how many PRs were opened, completed and verifiably merged into the contribution branch, how long they
 took, who took part in reviewing them, and how many pushed revisions received feedback. They are independent of
 the qualifying-PR measures ([loc.md](loc.md), [review-iterations.md](review-iterations.md)), which use the
 contribution branch.
@@ -36,7 +36,7 @@ reviewed PRs                = completed PRs with complete feedback history and r
 |---|---|
 | `pull_request.(creator_identity_id, created_at, status, closed_at, target_ref, last_merge_commit_sha, detail_status)` | counts, months, merge evidence, history availability |
 | `repo_default_ref.(ref, effective_from, effective_to)`, `repo.default_ref` | default ref effective at completion |
-| `commit_ref.(ref, sha, removed_at)` | set of commits reachable from the default ref (merge verification) |
+| `commit_ref.(ref, sha, removed_at)` | set of commits reachable from the integration branch (merge verification) |
 | `pr_iteration.(iteration_id, created_at)` | pushed revisions |
 | `pr_thread.(thread_id, thread_type, is_deleted, published_at, iter_second, vote_result, actor_identity_id)` | human threads, vote events, iteration context |
 | `pr_comment.(comment_id, parent_comment_id, comment_type, is_deleted, author_identity_id, published_at)` | review comments |
@@ -75,16 +75,18 @@ vote_source)`.
      `revision_status = COMPLETE`. Several reviewers on one revision count once; no feedback gives 0. The number
      of feedback events placed by publication time rather than by context is stored as `revision_by_time`
      (attribution confidence; persisted with the fact, not shown on the dashboard).
-7. **Merged.** For completed PRs, look up the default ref effective at completion (`repo_default_ref`; instants
-   before the first observation use the earliest known value). Evidence strings:
+7. **Merged.** For completed PRs, take the integration branch effective at completion: the contribution branch
+   (`contribution_branch`, effective-dated), else the default ref (`repo_default_ref`; instants before the first
+   observation use the earliest known value). The merge commit is checked against the commits reachable from the
+   integration branch. Evidence strings:
 
    | `merge_evidence` | Meaning |
    |---|---|
    | `not_completed` | PR not completed as of the cutoff |
-   | `target_is_not_default_ref` | completed into another branch (or the repository has no default ref) |
+   | `target_is_not_integration_branch` | completed into another branch (or the repository has no default ref) |
    | `unverified:commit_history_unavailable` | no commit history collected for the repository |
-   | `unverified:merge_commit_not_on_default_ref` | merge commit missing or not reachable from the default ref |
-   | `merge_commit_on_default_ref (time = completion)` | **merged**: target is the default ref and the merge commit is on it |
+   | `unverified:merge_commit_not_on_integration_branch` | merge commit missing or not reachable from the integration branch |
+   | `merge_commit_on_integration_branch (time = completion)` | **merged**: target is the integration branch and the merge commit is on it |
 
 8. **Month attribution** (`Dataset.loadFacts`): authored → opening month; completed, merged, cycle time and
    reviewed revisions → completion month; each `m_pr_review` row → the reviewer's cell in the PR's opening month
@@ -167,11 +169,12 @@ in January: comments 2 → 3, participations still 3 (its author had already vot
 
 ## Limitations
 
-- "Merged" needs the PR to target the default ref. Where the contribution branch differs from the default ref,
-  work reaches the default ref through promotion PRs and is counted as merged only through those.
-- The default-ref commit set is the one of the **current** default ref as of the last fetch. After a default-branch
-  change, PRs completed into the previous default ref are verified against the new one; history rewritten before
-  the first fetch is invisible.
+- "Merged" needs the PR to target the integration branch (the contribution branch effective at completion, else the
+  default ref). Promotion PRs from the contribution branch into the default ref are not "merged" in this sense.
+- The integration-branch commit set is the one of the **current** integration branch as of the last fetch. After the
+  contribution branch changes (or is overridden), PRs completed into the previous branch are verified against the new
+  one, and the next Git step re-enumerates commits on the new branch; history rewritten before the first fetch is
+  invisible.
 - PR status, standing votes and thread content are "as observed"; Azure DevOps has no as-of API. Only the close
   time and feedback/revision timestamps are replayed against the cutoff.
 - Late feedback on PRs older than `collection.pr_refetch_days` is only seen after a reconciliation

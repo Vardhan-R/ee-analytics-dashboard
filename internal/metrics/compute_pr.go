@@ -394,19 +394,23 @@ func (b *builder) buildRepoPRs(ctx context.Context, repo repoRow) error {
 			}
 		}
 
-		// ---- merged into the default ref (verified reachability of the merge commit)
+		// ---- merged into the integration branch (verified reachability of the merge commit): the integration branch
+		// is the contribution branch effective at completion (default ref when none is set).
 		merged, evidence := false, "not_completed"
 		if completed {
 			def := defaultRefAt(defHist, currentDefault, *closed)
+			if ref, ok := ContributionRefAt(branchCfg, *closed); ok && ref != "" {
+				def = ref
+			}
 			switch {
 			case def == "" || p.target != def:
-				evidence = "target_is_not_default_ref"
+				evidence = "target_is_not_integration_branch"
 			case !gitKnown:
 				evidence = "unverified:commit_history_unavailable"
 			case p.mergeSHA == "" || !onDefault[p.mergeSHA]:
-				evidence = "unverified:merge_commit_not_on_default_ref"
+				evidence = "unverified:merge_commit_not_on_integration_branch"
 			default:
-				merged, evidence = true, "merge_commit_on_default_ref (time = completion)"
+				merged, evidence = true, "merge_commit_on_integration_branch (time = completion)"
 			}
 		}
 

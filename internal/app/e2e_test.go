@@ -952,13 +952,18 @@ func TestRetiredScopesAndUnrefreshedClone(t *testing.T) {
 	}
 }
 
-// organisation.forced_under_root attaches someone outside the root's tree (with their reports) under the root;
+// organisation.forced_members attaches someone outside the root's tree (with their reports) under a chosen manager;
 // organisation.hidden_display_names leaves an account out of the tree and out of metric attribution.
 func TestForcedMemberAndHiddenAccount(t *testing.T) {
 	w := newWorld(t)
-	w.graph.add("ext", "Ext Outsider", "Lead", "")                                         // not under the root
-	w.graph.add("extdev", "Ext Report", "Engineer", "ext")                                 // their report
-	w.cfg.Organisation.ForcedUnderRoot = []string{"ext@example.test", "dev1@example.test"} // dev1 is already in the tree
+	w.graph.add("ext", "Ext Outsider", "Lead", "")         // not under the root
+	w.graph.add("extdev", "Ext Report", "Engineer", "ext") // their report
+	w.graph.add("ext2", "Ext Orphan", "Lead", "")          // forced under a manager who does not exist
+	w.cfg.Organisation.ForcedMembers = []config.ForcedMember{
+		{Person: "ext@example.test", Manager: "mgr@example.test"},
+		{Person: "ext2@example.test", Manager: "nobody@example.test"},
+		{Person: "dev1@example.test", Manager: "evp@example.test"}, // already in the tree: stays under the real manager
+	}
 	w.cfg.Organisation.HiddenDisplayNames = []string{"Person qa1"}
 	metrics.SetHiddenDisplayNames(w.cfg.Organisation.HiddenDisplayNames)
 	t.Cleanup(func() { metrics.SetHiddenDisplayNames(nil) })
@@ -986,11 +991,14 @@ func TestForcedMemberAndHiddenAccount(t *testing.T) {
 		members[name] = mem{manager, depth}
 	}
 	rows.Close()
-	if got := members["Ext Outsider"]; got != (mem{"Eve Root", 1}) {
-		t.Fatalf("forced member: %+v, want under the root at depth 1", got)
+	if got := members["Ext Outsider"]; got != (mem{"Morgan Manager", 2}) {
+		t.Fatalf("forced member: %+v, want under the configured manager at depth 2", got)
 	}
-	if got := members["Ext Report"]; got != (mem{"Ext Outsider", 2}) {
-		t.Fatalf("forced member's report: %+v, want under the forced member at depth 2", got)
+	if got := members["Ext Report"]; got != (mem{"Ext Outsider", 3}) {
+		t.Fatalf("forced member's report: %+v, want under the forced member at depth 3", got)
+	}
+	if got := members["Ext Orphan"]; got != (mem{"Eve Root", 1}) {
+		t.Fatalf("forced member with an unknown manager: %+v, want under the root at depth 1", got)
 	}
 	if got := members["Person dev1"]; got != (mem{"Morgan Manager", 2}) {
 		t.Fatalf("a forced member already in the tree must stay under their real manager: %+v", got)
@@ -1001,7 +1009,7 @@ func TestForcedMemberAndHiddenAccount(t *testing.T) {
 	for _, n := range d.People {
 		names[n.Name] = true
 	}
-	if !names["Ext Outsider"] || !names["Ext Report"] || names["Person qa1"] {
+	if !names["Ext Outsider"] || !names["Ext Report"] || !names["Ext Orphan"] || names["Person qa1"] {
 		t.Fatalf("dashboard tree: forced %v/%v, hidden still present %v", names["Ext Outsider"], names["Ext Report"], names["Person qa1"])
 	}
 	if n := w.count(`SELECT count(*) FROM m_actor a JOIN person p ON p.id = a.person_id

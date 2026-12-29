@@ -78,7 +78,7 @@ func build(t *testing.T) *scenario {
 	w.ContributionBranch("beta", "refs/heads/develop")
 	w.CoverAll()
 
-	// ---- commits on the default ref
+	// ---- commits on the integration branch (the contribution branch; for alpha it is also the default ref)
 	c := func(repo, label, author string, at time.Time, files ...storage.FileStat) {
 		w.Commit(fx.CommitSpec{Repo: repo, Label: label, Author: author, At: at, Files: files})
 	}
@@ -87,7 +87,11 @@ func build(t *testing.T) *scenario {
 	c("alpha", "a1-2", "a1", day(1, 9), fx.File("src/b.go", 50, 10))
 	c("alpha", "a1-3", "a1", day(2, 3), fx.File("src/b.go", 5, 40)) // negative net
 	w.Commit(fx.CommitSpec{Repo: "alpha", Label: "m1", Author: "a1", At: day(1, 12), Merge: true, Files: []storage.FileStat{fx.File("src/x.go", 120, 30)}})
-	c("beta", "a2-1", "a2", day(2, 10), fx.File("lib/c.go", 30, 0))
+	// beta integrates into develop: commits are measured there; a commit only on its default ref is not counted.
+	w.Commit(fx.CommitSpec{Repo: "beta", Label: "a2-1", Author: "a2", At: day(2, 10), Ref: "refs/heads/develop", Files: []storage.FileStat{fx.File("lib/c.go", 30, 0)}})
+	w.Commit(fx.CommitSpec{Repo: "beta", Label: "a2-release-only", Author: "a2", At: day(2, 11), Ref: "refs/heads/main", Files: []storage.FileStat{fx.File("lib/r.go", 999, 0)}})
+	// merge commit of PR 3 on beta's integration branch (a merge commit: not part of commit volume or LOC)
+	w.Commit(fx.CommitSpec{Repo: "beta", Label: "b3-merge", Author: "b1", At: day(2, 6), Ref: "refs/heads/develop", Merge: true})
 	c("alpha", "a2-big", "a2", day(3, 3), fx.File("data/seed.sql", 30001, 20000))   // above the 50,000 threshold
 	c("alpha", "a2-edge", "a2", day(3, 4), fx.File("data/seed2.sql", 30000, 20000)) // exactly at the threshold
 	c("alpha", "b1-1", "b1", day(3, 5), fx.File("src/d.go", 7, 7))                  // offsetting additions and deletions
@@ -123,7 +127,7 @@ func build(t *testing.T) *scenario {
 		Strategy: "squash", LOC: &[2]int64{10, 0}, Events: []fx.Ev{{Kind: "vote", By: "rv", At: day(2, 1), Vote: 10}}})
 	// Contribution branch differs from the default ref; no review at all; LOC unavailable.
 	w.PR(fx.PRSpec{Repo: "beta", Number: 3, Creator: "b1", Status: "completed", Created: day(2, 5), Closed: fx.T(day(2, 6)), Target: "refs/heads/develop",
-		Strategy: "squash", LOCStatus: "UNAVAILABLE"})
+		Strategy: "squash", LOCStatus: "UNAVAILABLE", MergeLabel: "b3-merge"})
 	// Targets the default ref of beta, which is not its contribution branch.
 	w.PR(fx.PRSpec{Repo: "beta", Number: 4, Creator: "b1", Status: "completed", Created: day(2, 18), Closed: fx.T(day(2, 20)), Target: "refs/heads/main",
 		Strategy: "noFastForward", LOC: &[2]int64{40, 4}, Events: []fx.Ev{{Kind: "thread", By: "mgr", At: day(2, 19)}}})
@@ -619,10 +623,14 @@ func TestReviewDefinitionsAndPRContributions(t *testing.T) {
 	}
 	var revs, merged int
 	var evidence string
+	betaEvidence := map[int64]string{}
 	for _, p := range d.PRs {
 		if p.RepoID == s.w.RepoID("alpha") && p.Number == 2 {
 			revs = *p.ReviewedRevisions
 			evidence = p.MergeEvidence
+		}
+		if p.RepoID == s.w.RepoID("beta") {
+			betaEvidence[p.Number] = p.MergeEvidence
 		}
 		if p.Merged {
 			merged++
@@ -631,8 +639,13 @@ func TestReviewDefinitionsAndPRContributions(t *testing.T) {
 	if revs != 1 {
 		t.Fatalf("vote-only PR: reviewed revisions %d, want 1", revs)
 	}
-	if merged != 1 || !strings.Contains(evidence, "unverified") {
+	if merged != 2 || !strings.Contains(evidence, "unverified") {
 		t.Fatalf("completed and merged are distinct evidence: merged=%d evidence=%q", merged, evidence)
+	}
+	// "Merged" means integrated into the contribution branch: PR 3 (into develop, merge commit on develop) is merged;
+	// PR 4 targets beta's default ref, which is not where beta integrates.
+	if betaEvidence[3] != "merge_commit_on_integration_branch (time = completion)" || betaEvidence[4] != "target_is_not_integration_branch" {
+		t.Fatalf("integration-branch merge evidence: PR 3 %q, PR 4 %q", betaEvidence[3], betaEvidence[4])
 	}
 	// History unavailable is unknown, never zero.
 	a2det, _ := d.PRDetails(a2.ActorKey, full)

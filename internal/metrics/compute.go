@@ -67,7 +67,8 @@ type builder struct {
 	byLocal   map[string][]int64        // normalised e-mail local part (mail or UPN) → people of the snapshot
 	orgDomain map[string]bool           // e-mail domains of the snapshot's people
 	actors    map[int64]actor           // identity id → classification
-	onDefault map[int64]map[string]bool // repo id → SHAs on the default ref
+	onDefault map[int64]map[string]bool // repo id → SHAs on the integration branch (contribution branch, else default ref)
+	intRef    map[int64]string          // repo id → integration branch (storage.IntegrationRef)
 	notes     []string
 	approval  int
 	botName   []*regexp.Regexp
@@ -509,7 +510,7 @@ func (b *builder) repos(ctx context.Context) ([]repoRow, error) {
 	})
 }
 
-// buildCommits derives one fact per repository/SHA on the default ref: who, when, whether it counts as a
+// buildCommits derives one fact per repository/SHA on the integration branch: who, when, whether it counts as a
 // human non-merge commit, and its filtered line statistics. Commit volume is independent of LOC exclusions.
 func (b *builder) buildCommits(ctx context.Context) error {
 	repos, err := b.repos(ctx)
@@ -517,10 +518,17 @@ func (b *builder) buildCommits(ctx context.Context) error {
 		return err
 	}
 	b.onDefault = map[int64]map[string]bool{}
+	b.intRef = map[int64]string{}
 	for _, repo := range repos {
 		if repo.DefaultRef == nil {
 			continue
 		}
+		// Commits and merges are measured on the integration branch (see storage.IntegrationRef).
+		intRef, err := storage.IntegrationRef(ctx, b.tx, repo.ID, *repo.DefaultRef)
+		if err != nil {
+			return err
+		}
+		b.intRef[repo.ID] = intRef
 		type crow struct {
 			sha     string
 			parents int
@@ -534,7 +542,7 @@ func (b *builder) buildCommits(ctx context.Context) error {
 			JOIN git_commit g ON g.repo_id = r.repo_id AND g.sha = r.sha
 			LEFT JOIN commit_stat s ON s.repo_id = r.repo_id AND s.sha = r.sha
 			WHERE r.repo_id = $1 AND r.ref = $2 AND r.removed_at IS NULL
-			ORDER BY g.sha`, repo.ID, *repo.DefaultRef)
+			ORDER BY g.sha`, repo.ID, intRef)
 		if err != nil {
 			return err
 		}
@@ -555,7 +563,7 @@ func (b *builder) buildCommits(ctx context.Context) error {
 		frows, err := b.tx.Query(ctx, `
 			SELECT f.sha, f.path, f.added, f.removed, f.is_binary
 			FROM commit_file_stat f JOIN commit_ref r ON r.repo_id = f.repo_id AND r.sha = f.sha AND r.ref = $2 AND r.removed_at IS NULL
-			WHERE f.repo_id = $1`, repo.ID, *repo.DefaultRef)
+			WHERE f.repo_id = $1`, repo.ID, intRef)
 		if err != nil {
 			return err
 		}

@@ -9,10 +9,13 @@ a default ref `refs/heads/master` next to a contribution branch `refs/heads/deve
 
 | Ref | What it defines | Where it comes from |
 |---|---|---|
-| **Default ref** | the report delivery series: commits, filtered commit LOC, "merged into the default branch" evidence | Azure DevOps repository setting (`repo.default_ref`, history in `repo_default_ref`) |
-| **Contribution branch** | qualifying PRs and everything derived from them: qualifying-PR LOC, review iterations, new Veracode findings on a PR | inferred once from PR targets, or set by the operator (`contribution_branch`, effective-dated) |
+| **Contribution branch** | everything measured: commits, filtered commit LOC and "merged" evidence (the *integration branch*), plus qualifying PRs and everything derived from them (qualifying-PR LOC, review iterations, new Veracode findings on a PR) | inferred once from PR targets, or set by the operator (`contribution_branch`, effective-dated) |
+| **Default ref** | the fallback integration branch of a repository without a contribution branch; a tie-breaker for inference | Azure DevOps repository setting (`repo.default_ref`, history in `repo_default_ref`) |
 
-The default ref is only supporting evidence for the contribution branch (a tie-breaker); it never defines it.
+Teams integrate into a development branch and release into the default branch only occasionally, so commits and
+merges are measured where the work lands: `storage.IntegrationRef` returns the current contribution branch, else the
+default ref. The default ref is only supporting evidence for the contribution branch (a tie-breaker); it never
+defines it.
 
 ## Formula
 
@@ -148,8 +151,8 @@ measures in the completion month.
   conservative fallback (flagged low-confidence, see [review-iterations.md](review-iterations.md)) until their
   review history is fetched again (rolling re-fetch window, `scraper sync --reconcile-deep`, or
   `signature_scope: all`).
-- "Merged into the default branch" is evaluated against the default ref, not the contribution branch; when the two
-  differ, qualifying PRs are normally *not* merged in that sense (see [pr-counts.md](pr-counts.md)).
+- "Merged" is evaluated against the integration branch (the contribution branch, else the default ref); a
+  qualifying PR whose merge commit is on that branch is merged (see [pr-counts.md](pr-counts.md)).
 
 ## Where in the code / tests
 

@@ -473,7 +473,7 @@ func CompareActivity(sel, org *Agg, selHead, orgHead int) []CompareRow {
 		cnt("Activity", "months_with_commits", "Months with commits", "months", sel.MonthsWithCommits, org.MonthsWithCommits),
 		cnt("Activity", "commits", "Commits", "commits", sel.Commits, org.Commits),
 		cnt("Activity", "prs_completed", "PRs completed", "PRs", sel.Completed, org.Completed),
-		cnt("Activity", "prs_merged", "PRs merged into the default branch", "PRs", sel.Merged, org.Merged),
+		cnt("Activity", "prs_merged", "PRs merged into the contribution branch", "PRs", sel.Merged, org.Merged),
 		cnt("Activity", "participations", "Review participations", "reviewer–PR", sel.Participations, org.Participations),
 	}
 }

@@ -9,9 +9,11 @@ organisation:
   evp_email_or_object_id: "<EVP_EMAIL_OR_OBJECT_ID>"  # verified e-mail/UPN or Entra object id of the hierarchy root
   tenant_id: "2bd16c9b-7e21-4274-9c06-7919f7647bbb"   # Entra tenant id (not a secret); labels directory records
   include_root: false                              # root inclusion rule: is the EVP's own work part of totals?
-  # People outside the root's reporting tree who are attached directly under the root, with their own reports
-  # (verified e-mail/UPN or Entra object id). Operator decision 2026-11-30.
-  forced_under_root: ["yash.singhal@dpworld.com"]
+  # People outside the root's reporting tree attached, with their own reports, under a chosen manager of the tree
+  # (verified e-mail/UPN or Entra object ids; no manager = the root). Operator decision 2026-11-30.
+  forced_members:
+    - person: "yash.singhal@dpworld.com"         # Yash Singhal
+      manager: "laxmi.nutulapati@dpworld.com"    # Laxmi Hima Nutulapati
   # Directory accounts (exact display names) left out of the organisation tree and of metric attribution.
   hidden_display_names: ["Controltower support Jira"]   # service account
 

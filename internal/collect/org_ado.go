@@ -57,30 +57,40 @@ func (d *Deps) handleOrg(ctx context.Context, uc *orchestrator.UnitContext) erro
 	if err != nil {
 		return fmt.Errorf("hierarchy traversal: %w", err)
 	}
-	// organisation.forced_under_root: attach these people (manager forced to the root), with their own subtrees.
-	// Someone already in the tree stays under their real manager.
+	// organisation.forced_members: attach these people, with their own subtrees, under the configured manager (the
+	// root when none is configured or the manager is not in the tree). Someone already in the tree stays under their
+	// real manager.
 	seen := map[string]bool{strings.ToLower(h.Root.ID): true}
 	for _, n := range h.Nodes {
 		seen[strings.ToLower(n.User.ID)] = true
 	}
-	for _, extra := range d.Cfg.Organisation.ForcedUnderRoot {
-		extra = strings.TrimSpace(extra)
-		if extra == "" {
+	for _, f := range d.Cfg.Organisation.ForcedMembers {
+		person := strings.TrimSpace(f.Person)
+		if person == "" {
 			continue
 		}
-		x, err := d.Graph.Traverse(ctx, extra, graph.TraverseOptions{MaxConcurrent: 4, MaxNodes: d.Cfg.Organisation.MaxPeople})
+		x, err := d.Graph.Traverse(ctx, person, graph.TraverseOptions{MaxConcurrent: 4, MaxNodes: d.Cfg.Organisation.MaxPeople})
 		if err != nil {
-			return fmt.Errorf("forced member %s: %w", extra, err)
+			return fmt.Errorf("forced member %s: %w", person, err)
 		}
 		if seen[strings.ToLower(x.Root.ID)] {
 			continue // already in the tree under their real manager
 		}
+		managerID, depth := h.Root.ID, 1
+		if m := strings.TrimSpace(f.Manager); m != "" {
+			if id, mdepth, ok := findInHierarchy(h, m); ok {
+				managerID, depth = id, mdepth+1
+			} else {
+				h.Anomalies = append(h.Anomalies, graph.Anomaly{Kind: "forced_manager_missing", SubjectID: x.Root.ID, ManagerID: h.Root.ID,
+					Detail: "forced member's configured manager is not in the tree; attached under the root"})
+			}
+		}
 		seen[strings.ToLower(x.Root.ID)] = true
-		h.Nodes = append(h.Nodes, graph.Node{User: x.Root, ManagerID: h.Root.ID, Depth: 1})
+		h.Nodes = append(h.Nodes, graph.Node{User: x.Root, ManagerID: managerID, Depth: depth})
 		for _, n := range x.Nodes {
 			if !seen[strings.ToLower(n.User.ID)] {
 				seen[strings.ToLower(n.User.ID)] = true
-				n.Depth++
+				n.Depth += depth
 				h.Nodes = append(h.Nodes, n)
 			}
 		}
@@ -641,4 +651,21 @@ func (d *Deps) handleIdentities(ctx context.Context, uc *orchestrator.UnitContex
 		total += int64(len(ids))
 	}
 	return uc.Complete(ctx, progress{Items: total}, nil)
+}
+
+// findInHierarchy finds a person of a traversal (root included) by Entra object id, mail or UPN (case-insensitive)
+// and returns their object id and depth.
+func findInHierarchy(h *graph.Hierarchy, who string) (string, int, bool) {
+	match := func(u graph.User) bool {
+		return strings.EqualFold(u.ID, who) || (u.Mail != "" && strings.EqualFold(u.Mail, who)) || (u.UPN != "" && strings.EqualFold(u.UPN, who))
+	}
+	if match(h.Root) {
+		return h.Root.ID, 0, true
+	}
+	for _, n := range h.Nodes {
+		if match(n.User) {
+			return n.User.ID, n.Depth, true
+		}
+	}
+	return "", 0, false
 }

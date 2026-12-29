@@ -53,12 +53,12 @@
 
 <section id="delivery" aria-labelledby="h-delivery">
 <h2 id="h-delivery">Delivery and velocity</h2>
-<p>Commit measures use each repository’s <strong>default branch</strong>; a commit belongs to its author in the UTC month of the author time.</p>
+<p>Commit measures use each repository’s <strong>contribution branch</strong> (the branch its PRs integrate into; the default branch when none is known); a commit belongs to its author in the UTC month of the author time.</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
   <tbody>
-  <tr><th scope="row">Commits</th><td>Human, non-merge commits reachable from the default branch, once per repository and commit; direct pushes included.</td><td>commits · none</td><td>Merge commits and bot accounts are excluded. Commit volume is independent of the LOC filters.</td></tr>
+  <tr><th scope="row">Commits</th><td>Human, non-merge commits reachable from the contribution branch, once per repository and commit; direct pushes included.</td><td>commits · none</td><td>Merge commits and bot accounts are excluded. Commit volume is independent of the LOC filters.</td></tr>
   <tr><th scope="row">People committing</th><td>Distinct people with at least one such commit.</td><td>people · none</td><td>Only identities verified against the directory are people of the organisation.</td></tr>
   <tr><th scope="row">Commits per active person</th><td>Commits divided by active person-months.</td><td>commits · active person-months</td><td>A person-month is one person with a commit in one month; a person active in two months counts twice.</td></tr>
   <tr><th scope="row">LOC added, removed, net</th><td>Filtered text lines of measured commits; net = added − removed, negative values kept.</td><td>lines · sample = commits with line statistics</td><td>Excludes binary, lockfile, minified, generated and vendored files and whole commits above 50,000 changed lines. See <a href="#loc-rules">LOC rules</a>.</td></tr>
@@ -66,7 +66,7 @@
   <tr><th scope="row">LOC coverage and concentration</th><td>Measured commits as a share of commits; each repository’s share of the selection’s changed lines.</td><td>% · commits; changed lines</td><td>Oversize and unmeasured commits are counted as commits, not as lines.</td></tr>
   <tr><th scope="row">PRs authored</th><td>Pull requests opened, any target branch and status.</td><td>PRs · none · opening month</td><td>Includes PRs later abandoned.</td></tr>
   <tr><th scope="row">PRs completed</th><td>Pull requests completed, any target branch.</td><td>PRs · none · completion month</td><td>Not the same as merged; never add the two.</td></tr>
-  <tr><th scope="row">PRs merged into the default branch</th><td>Completed PRs that target the default branch and whose merge commit is verified on it.</td><td>PRs · none · completion month</td><td>Completion time stands in for integration time. Unverifiable merges are not counted.</td></tr>
+  <tr><th scope="row">PRs merged into the contribution branch</th><td>Completed PRs that target the contribution branch effective at completion and whose merge commit is verified on it.</td><td>PRs · none · completion month</td><td>Completion time stands in for integration time. Unverifiable merges are not counted.</td></tr>
   <tr><th scope="row">PRs completed per active person</th><td>PRs completed divided by people who committed or reviewed.</td><td>PRs · active people</td><td>People who only opened PRs are not in the denominator.</td></tr>
   <tr><th scope="row">Median PR cycle time</th><td>Median time from creation to completion over the completed PRs of the selection.</td><td>duration · completed PRs</td><td>Calendar time, including waiting, weekends and holidays.</td></tr>
   </tbody>
@@ -154,9 +154,9 @@
 <h3 id="branch-rules">Branch rules</h3>
 <dl>
   <dt>Default branch</dt>
-  <dd>The repository setting in Azure DevOps. Used for commits, commit LOC and “merged”.</dd>
+  <dd>The repository setting in Azure DevOps. Used for commits, commit LOC and “merged” only where no contribution branch is known.</dd>
   <dt>Contribution branch</dt>
-  <dd>The branch most often targeted by completed PRs in the repository, inferred once from all authors and then fixed; ties and small samples are applied and flagged; an operator can override it with an effective date. It often differs from the default branch.</dd>
+  <dd>The branch most often targeted by completed PRs in the repository, inferred once from all authors and then fixed; ties and small samples are applied and flagged; an operator can override it with an effective date. It often differs from the default branch. Commits, commit LOC, “merged” and qualifying PRs all use it.</dd>
   <dt>Qualifying PR</dt>
   <dd>A completed PR targeting the contribution branch that applied when it completed. This limits double counting of stacked and promotion PRs; it does not remove cherry-picks or backports.</dd>
 </dl>
@@ -259,7 +259,7 @@
   <li>Only repositories of the configured Azure DevOps project and JIRA issues visible to the collecting account are included.</li>
   <li>Azure DevOps has no “as of” view: PR status, votes and comments are as last observed. Late comments on old PRs appear after the next reconciliation.</li>
   <li>Organisation membership is known from the first snapshot onward; earlier history uses current membership.</li>
-  <li>Commit history is that of the default branch at the last fetch; history rewritten earlier is not visible.</li>
+  <li>Commit history is that of the contribution branch at the last fetch; history rewritten earlier is not visible.</li>
   <li>Comment and description text is not stored; only metadata needed for the counts.</li>
   <li>Pipeline scan results are retained by Azure Pipelines for about 30 days; older PRs have no scan evidence.</li>
   <li>The QA inventory has no history before its first collection.</li>
