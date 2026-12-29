@@ -11,7 +11,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 # `demo` needs a readable configuration file; the sample is enough (no credentials are used).
 CONFIG  ?= $(if $(wildcard config.yaml),config.yaml,config.example.yaml)
 
-.PHONY: build fmt-check vet test race check ui-test demo clean
+.PHONY: build fmt-check vet test race check ui-test demo clean db-pull serve serve-mirror serve-remote serve-local serve-lite
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) $(PKG)
@@ -47,3 +47,21 @@ demo: build
 
 clean:
 	rm -rf bin coverage.out
+
+# ---- local development against the authoritative data (see docs/development.md)
+# Refresh the local mirror of the remote database (read-only towards the remote; asks for the VM's SSH login).
+db-pull:
+	scripts/dev/db-pull.sh
+
+# Dashboard on http://127.0.0.1:8787 against a data source: mirror (default), remote (live, read-only), local, lite.
+SOURCE ?= mirror
+serve:
+	scripts/dev/serve.sh $(SOURCE)
+serve-mirror:
+	scripts/dev/serve.sh mirror
+serve-remote:
+	scripts/dev/serve.sh remote
+serve-local:
+	scripts/dev/serve.sh local
+serve-lite:
+	scripts/dev/serve.sh lite

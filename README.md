@@ -9,6 +9,17 @@ written to a source system.
 first run, **not production-certified**. Decisions, departures, open blockers and exactly what was tested are in
 [`docs/decisions-and-blockers.md`](docs/decisions-and-blockers.md).
 
+**Local development (dashboard against the full dataset).** The authoritative data is in the analytics VM's
+database. On a laptop:
+
+```sh
+make build && make db-pull && make serve-mirror     # verified local copy, then http://127.0.0.1:8787
+make serve-remote                                   # or: live, read-only, through an SSH tunnel
+```
+
+Data sources, refreshing the copy and how the remote stays read-only:
+[`docs/development.md`](docs/development.md).
+
 ## Prerequisites
 
 Check what is installed before installing anything: `command -v go git psql az; go version; git --version`.
@@ -141,6 +152,8 @@ Dates: `YYYY-MM-DD` (00:00 UTC) or RFC 3339.
 | `make ui-test` | `node scripts/ui-test.mjs`: headless Chrome against a running dashboard | a served demo database |
 | `make demo` | builds, then `scraper demo` | yes |
 | `make clean` | removes `bin/` and `coverage.out` | no |
+| `make db-pull` | refreshes the local mirror of the remote database (`scripts/dev/db-pull.sh`) | yes, local |
+| `make serve-mirror` / `serve-remote` / `serve-local` / `serve-lite` | dashboard against the chosen data source (`scripts/dev/serve.sh`) | yes |
 
 Database-backed tests never touch the operator database: each creates and drops a throw-away `ee_test_*`
 database through the server's maintenance database.
@@ -178,15 +191,17 @@ For the UI test serve the demo database and point the test at it, e.g.
 | `internal/web` | dashboard backend, roles, CSV export, embedded static assets |
 | `internal/fixture`, `internal/testdb` | synthetic data builders and the demo data set; disposable test databases |
 | `migrations` | forward-only SQL migrations, embedded in the binary |
-| `scripts` | `run-with-env.zsh` launcher, `schedule/` examples (not installed), `ui-test.mjs` |
+| `scripts` | `run-with-env.zsh` launcher, `schedule/` examples (not installed), `ui-test.mjs`; `dev/` laptop data sources (`db-pull.sh`, `serve.sh`), `server/build.sh` offline build on the VM |
+| `vendor` | vendored Go dependencies, committed so that the VM (no module proxy access) can build a clone offline |
 | `testdata` | synthetic example files |
 | `docs` | documentation (index below) |
-| `bin/`, `var/`, `config.yaml` | build output, runtime data (bare clones under `var/git`), local configuration — all git-ignored |
+| `bin/`, `var/`, `config.yaml` | build output, runtime data (bare clones under `var/git`, mirror dumps under `var/db`), local configuration — all git-ignored |
 
 ## Documentation
 
 | Document | Content |
 |---|---|
+| [`docs/development.md`](docs/development.md) | local development: build, data sources (mirror / live remote, read-only), refreshing the mirror, environment variables |
 | [`docs/architecture.md`](docs/architecture.md) | components, data flow, the three data layers and every table with its key, publication of metrics |
 | [`docs/api-findings.md`](docs/api-findings.md) | verified API behaviour of Graph, Azure DevOps, JIRA and CI scan artifacts |
 | [`docs/identity-and-scope.md`](docs/identity-and-scope.md) | hierarchy discovery, identity classification, ADO and JIRA scope, team mapping |

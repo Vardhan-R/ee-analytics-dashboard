@@ -19,8 +19,8 @@ coverage.xml
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
+# Dependency directories: vendor/ IS committed on purpose (the analytics VM cannot reach the Go module
+# proxy; a clone must build offline). Refresh it with `go mod vendor` after changing go.mod.
 
 # Go workspace file
 go.work
@@ -37,7 +37,6 @@ go.work.sum
 /config.yaml
 /var/
 /bin/
-/vendor/
 *.log
 .env.*
 *.dump
