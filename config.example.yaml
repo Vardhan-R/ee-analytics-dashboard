@@ -15,7 +15,7 @@ organisation:
     - person: "yash.singhal@dpworld.com"         # Yash Singhal
       manager: "laxmi.nutulapati@dpworld.com"    # Laxmi Hima Nutulapati
   # Directory accounts (exact display names) left out of the organisation tree and of metric attribution.
-  hidden_display_names: ["Controltower support Jira"]   # service account
+  hidden_display_names: ["Controltower support Jira", "Zodiac Document Reviewer"]   # service accounts
 
   # Preferred for unattended runs: an approved application identity (application permission User.Read.All).
   graph_tenant_id_env: "<GRAPH_TENANT_ID_ENV_NAME>"
