@@ -131,6 +131,9 @@ cd /opt/ee-analytics/app && git pull --ff-only && scripts/server/build.sh && sys
   `mv bin/scraper.previous bin/scraper` and restart.
 - New schema migrations are applied on the server with `./ee bootstrap` (never destructive). Until then the
   dashboard refuses to start against an older schema and says so.
+- The server's `/opt/ee-analytics/config.yaml` is its own: copy `forced_under_root` and `hidden_display_names` from
+  `config.example.yaml` into it so the server shows the same tree. Then run `./ee recompute` for attribution; the
+  forced member appears at the next organisation snapshot.
 - Do not run the `scripts/dev/` commands on the server; they are for laptops. (`serve-remote` would tunnel to
   itself; `db-pull` would copy the database into a second database on the same host.)
 
@@ -147,12 +150,14 @@ cd /opt/ee-analytics/app && git pull --ff-only && scripts/server/build.sh && sys
 - **Latency of `serve-remote`.** The first page loads the published metric run over the tunnel (tens of MB); later
   pages are served from memory until a new run is published.
 - **The mirror is as current as the last pull.** The dashboard shows the cutoff of the published run in its header.
-- **`lite-variant` branch.** The former `ee-analytics-lite` copy differed from main in two ways. It hard-coded a
-  narrowed scope: `zdc-*` repositories without `zdc-microservice-*`, history from 2026-07-01, and one person forced
-  under the root. It also measured commits and "merged" on the contribution branch instead of the default branch.
-  The authoritative data is collected and computed with main's rules, so those changes are kept on the local branch
-  `lite-variant`, not merged. That branch contains colleagues' e-mail addresses in code and README; do not publish it
-  as is.
+- **`lite-variant` branch.** The former `ee-analytics-lite` copy differed from main in a narrowed, hard-coded scope:
+  `zdc-*` repositories without `zdc-microservice-*`, and history from 2026-07-01. It also measured commits and
+  "merged" on the contribution branch instead of the default branch. The authoritative data is collected and
+  computed with main's rules, so those changes stay on the local branch `lite-variant`, not merged. That branch
+  contains colleagues' e-mail addresses in code and README; do not publish it as is. Two of the lite copy's
+  behaviours are in main as configuration (`docs/identity-and-scope.md`): the forced member under the root
+  (`organisation.forced_under_root`) and the hidden service account (`organisation.hidden_display_names`), both
+  set in `config.example.yaml`.
 - **Former directories.** `../ee-analytics` and `../ee-analytics-lite` and their databases were left untouched. Once
   this setup is confirmed they can be archived. The lite directory's clones (`var/git`) and the main one's (9.8 GB)
   are not needed for the dashboard.

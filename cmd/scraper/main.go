@@ -135,6 +135,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		}
 		return app.ExitError
 	}
+	metrics.SetHiddenDisplayNames(cfg.Organisation.HiddenDisplayNames) // organisation tree of every loaded run
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	e := &env{cfg: cfg, log: log, out: stdout, tty: isTTY(stdout)}

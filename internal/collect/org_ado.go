@@ -57,6 +57,36 @@ func (d *Deps) handleOrg(ctx context.Context, uc *orchestrator.UnitContext) erro
 	if err != nil {
 		return fmt.Errorf("hierarchy traversal: %w", err)
 	}
+	// organisation.forced_under_root: attach these people (manager forced to the root), with their own subtrees.
+	// Someone already in the tree stays under their real manager.
+	seen := map[string]bool{strings.ToLower(h.Root.ID): true}
+	for _, n := range h.Nodes {
+		seen[strings.ToLower(n.User.ID)] = true
+	}
+	for _, extra := range d.Cfg.Organisation.ForcedUnderRoot {
+		extra = strings.TrimSpace(extra)
+		if extra == "" {
+			continue
+		}
+		x, err := d.Graph.Traverse(ctx, extra, graph.TraverseOptions{MaxConcurrent: 4, MaxNodes: d.Cfg.Organisation.MaxPeople})
+		if err != nil {
+			return fmt.Errorf("forced member %s: %w", extra, err)
+		}
+		if seen[strings.ToLower(x.Root.ID)] {
+			continue // already in the tree under their real manager
+		}
+		seen[strings.ToLower(x.Root.ID)] = true
+		h.Nodes = append(h.Nodes, graph.Node{User: x.Root, ManagerID: h.Root.ID, Depth: 1})
+		for _, n := range x.Nodes {
+			if !seen[strings.ToLower(n.User.ID)] {
+				seen[strings.ToLower(n.User.ID)] = true
+				n.Depth++
+				h.Nodes = append(h.Nodes, n)
+			}
+		}
+		h.Anomalies = append(h.Anomalies, x.Anomalies...)
+		h.Complete = h.Complete && x.Complete
+	}
 	at := d.now()
 	people := []storage.Person{{ObjectID: h.Root.ID, DisplayName: h.Root.DisplayName, JobTitle: h.Root.JobTitle, Mail: h.Root.Mail,
 		UPN: h.Root.UPN, UserType: h.Root.UserType, AccountEnabled: h.Root.AccountEnabled}}

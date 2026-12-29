@@ -17,7 +17,7 @@ build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) $(PKG)
 
 fmt-check:
-	@out="$$(gofmt -l .)"; \
+	@out="$$(gofmt -l cmd internal migrations)"; \
 	if [ -n "$$out" ]; then \
 		echo "gofmt: these files need formatting (run: gofmt -w <file>):"; \
 		echo "$$out"; \

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -266,9 +267,29 @@ func LoadRun(ctx context.Context, st *storage.Store, runID int64) (*Dataset, err
 	return d, nil
 }
 
+// HiddenDisplayNames is organisation.hidden_display_names, set once at start-up (SetHiddenDisplayNames): those
+// directory accounts are left out of the organisation tree of every loaded run.
+var HiddenDisplayNames []string
+
+// SetHiddenDisplayNames applies organisation.hidden_display_names to datasets loaded from now on.
+func SetHiddenDisplayNames(names []string) { HiddenDisplayNames = append([]string(nil), names...) }
+
+// hiddenNames is never nil: "x = ANY(NULL)" would hide nobody but also select nobody.
+func hiddenNames(names []string) []string {
+	out := []string{}
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func (d *Dataset) loadTree(ctx context.Context, tx pgx.Tx, snapshot int64) error {
 	rows, err := tx.Query(ctx, `SELECT m.person_id, m.manager_person_id, m.depth, p.display_name, p.job_title
-		FROM org_member m JOIN person p ON p.id = m.person_id WHERE m.snapshot_id = $1 ORDER BY m.depth, p.display_name, m.person_id`, snapshot)
+		FROM org_member m JOIN person p ON p.id = m.person_id
+		WHERE m.snapshot_id = $1 AND NOT (p.display_name = ANY($2::text[])) /* organisation.hidden_display_names */
+		ORDER BY m.depth, p.display_name, m.person_id`, snapshot, hiddenNames(HiddenDisplayNames))
 	if err != nil {
 		return err
 	}

@@ -951,3 +951,61 @@ func TestRetiredScopesAndUnrefreshedClone(t *testing.T) {
 		t.Fatalf("commit coverage after a completed Git step: %s through %s", status, through)
 	}
 }
+
+// organisation.forced_under_root attaches someone outside the root's tree (with their reports) under the root;
+// organisation.hidden_display_names leaves an account out of the tree and out of metric attribution.
+func TestForcedMemberAndHiddenAccount(t *testing.T) {
+	w := newWorld(t)
+	w.graph.add("ext", "Ext Outsider", "Lead", "")                                         // not under the root
+	w.graph.add("extdev", "Ext Report", "Engineer", "ext")                                 // their report
+	w.cfg.Organisation.ForcedUnderRoot = []string{"ext@example.test", "dev1@example.test"} // dev1 is already in the tree
+	w.cfg.Organisation.HiddenDisplayNames = []string{"Person qa1"}
+	metrics.SetHiddenDisplayNames(w.cfg.Organisation.HiddenDisplayNames)
+	t.Cleanup(func() { metrics.SetHiddenDisplayNames(nil) })
+
+	if s := w.run(app.RunOptions{Mode: orchestrator.ModeBackfill, Cutoff: t0}); s.Status != orchestrator.StatusCompleted {
+		t.Fatalf("%+v", s)
+	}
+	type mem struct {
+		manager string
+		depth   int
+	}
+	members := map[string]mem{}
+	rows, err := w.st.Pool.Query(w.ctx, `SELECT p.display_name, coalesce(mp.display_name, ''), m.depth FROM org_member m
+		JOIN person p ON p.id = m.person_id LEFT JOIN person mp ON mp.id = m.manager_person_id
+		WHERE m.snapshot_id = (SELECT max(id) FROM org_snapshot)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var name, manager string
+		var depth int
+		if err := rows.Scan(&name, &manager, &depth); err != nil {
+			t.Fatal(err)
+		}
+		members[name] = mem{manager, depth}
+	}
+	rows.Close()
+	if got := members["Ext Outsider"]; got != (mem{"Eve Root", 1}) {
+		t.Fatalf("forced member: %+v, want under the root at depth 1", got)
+	}
+	if got := members["Ext Report"]; got != (mem{"Ext Outsider", 2}) {
+		t.Fatalf("forced member's report: %+v, want under the forced member at depth 2", got)
+	}
+	if got := members["Person dev1"]; got != (mem{"Morgan Manager", 2}) {
+		t.Fatalf("a forced member already in the tree must stay under their real manager: %+v", got)
+	}
+
+	d := w.dataset()
+	names := map[string]bool{}
+	for _, n := range d.People {
+		names[n.Name] = true
+	}
+	if !names["Ext Outsider"] || !names["Ext Report"] || names["Person qa1"] {
+		t.Fatalf("dashboard tree: forced %v/%v, hidden still present %v", names["Ext Outsider"], names["Ext Report"], names["Person qa1"])
+	}
+	if n := w.count(`SELECT count(*) FROM m_actor a JOIN person p ON p.id = a.person_id
+		WHERE a.run_id = (SELECT id FROM metric_run WHERE status = 'PUBLISHED') AND p.display_name = 'Person qa1'`); n != 0 {
+		t.Fatalf("hidden account still attributed in %d actor rows", n)
+	}
+}

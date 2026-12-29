@@ -206,7 +206,9 @@ func (b *builder) loadOrg(ctx context.Context) error {
 	b.ctxDoc.SnapshotAt = &takenAt
 	b.ctxDoc.SnapshotComplete = complete
 	rows, err := b.tx.Query(ctx, `SELECT m.person_id, m.manager_person_id, m.depth, p.object_id, lower(p.mail), lower(p.upn), p.display_name
-		FROM org_member m JOIN person p ON p.id = m.person_id WHERE m.snapshot_id = $1 ORDER BY m.depth, m.person_id`, id)
+		FROM org_member m JOIN person p ON p.id = m.person_id
+		WHERE m.snapshot_id = $1 AND NOT (p.display_name = ANY($2::text[])) /* organisation.hidden_display_names */
+		ORDER BY m.depth, m.person_id`, id, hiddenNames(b.cfg.Organisation.HiddenDisplayNames))
 	if err != nil {
 		return err
 	}

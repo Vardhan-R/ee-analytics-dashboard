@@ -41,6 +41,19 @@ that metric run: contributions made before a person joined the subtree count for
 is classified outside from the next snapshot on. Their records are kept, so nothing has to be collected again
 if they return.
 
+### Forced members and hidden accounts
+
+- `organisation.forced_under_root`: people (verified e-mail/UPN or Entra object id) whom the directory places
+  outside the root's reporting tree. Each one is attached directly under the root, together with their own
+  reports, when the hierarchy is snapshotted. Someone already in the tree stays under their real manager.
+  `config.example.yaml` carries the operator decision of 2026-11-30 (Yash Singhal). This takes effect at the next
+  organisation snapshot (`discover` / `backfill` / `sync` with the `graph` source).
+- `organisation.hidden_display_names`: exact display names of directory accounts, typically service accounts, that
+  are left out of the organisation tree on the dashboard and out of the people metrics are attributed to (the
+  example lists "Controltower support Jira"). The tree takes effect when the dashboard starts. Attribution changes at
+  the next `recompute`, and the setting is part of the metrics configuration hash. A hidden account's commits and
+  reviews then count as unmatched contributors.
+
 ### Root inclusion rule
 
 `organisation.include_root` (default `false`). The root is always the navigation root of the tree. When the
