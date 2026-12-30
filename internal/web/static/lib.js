@@ -783,6 +783,8 @@ export function helpTip(help, name) {
       },
     },
   }, '?');
+  button.helpData = help;
+  button.helpName = name;
   return button;
 }
 
@@ -811,34 +813,98 @@ window.addEventListener('resize', () => { if (helpOwner) hideHelp(); });
 
 // ---------------------------------------------------------------- table heads that stay in view
 
-let pinFrame = 0;
+const floats = [];
 
 /**
- * Keeps the column names of long tables in view while the page scrolls: a table whose top has gone under the
- * page header gets its head moved down (translateY) to sit just below that header, never past its last row.
- * Tables in a modal sheet scroll inside their own frame and use CSS sticky instead; tables nested in a
- * detail row are left alone (their outer table's head is the one in view).
+ * Keeps the column names of long tables in view while the page scrolls. A table frame scrolls sideways, so its
+ * own head cannot be sticky towards the page; instead a copy of the head sits in a CSS-sticky box just above the
+ * frame, held below the (sticky) page header by the browser itself, so it never lags or springs while scrolling.
+ * Script only switches the copy on and off when the table's top or bottom passes that line (IntersectionObserver),
+ * keeps its column widths equal to the table's and follows the frame's sideways scroll. The copy is hidden from
+ * assistive technology and the keyboard; its sort and "?" buttons work for pointer users. Tables in a modal sheet
+ * (CSS sticky inside their own scrolling frame) and tables nested in a detail row are left alone.
  */
-export function pinTableHeads() {
-  pinFrame = 0;
+export function floatTableHeads(root) {
+  for (const f of floats.splice(0)) f.destroy();
   const header = document.querySelector('.site-header');
-  const top = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
-  for (const head of document.querySelectorAll('main table.data > thead')) {
-    const table = head.parentElement;
-    if (table.closest('dialog') || table.parentElement.closest('table')) continue;
-    const t = table.getBoundingClientRect();
-    const room = t.height - head.offsetHeight;
-    // One pixel under the page header, so no sliver of the rows shows between the two.
-    const shift = Math.max(0, Math.min(Math.floor(top - t.top) - 1, room));
-    const value = shift >= 1 ? `translateY(${Math.round(shift)}px)` : '';
-    if (head.style.transform !== value) head.style.transform = value;
+  const line = header && getComputedStyle(header).position === 'sticky' ? Math.ceil(header.getBoundingClientRect().bottom) : 0;
+  for (const table of root.querySelectorAll('table.data')) {
+    const wrap = table.parentElement;
+    if (!table.tHead || !wrap.classList.contains('table-wrap') || wrap.closest('dialog') || wrap.parentElement.closest('table')) continue;
+    floats.push(floatHead(table, wrap, line));
   }
 }
 
-export function schedulePinTableHeads() {
-  if (!pinFrame) pinFrame = window.requestAnimationFrame(pinTableHeads);
-}
+function floatHead(table, wrap, line) {
+  const head = table.tHead;
+  const colgroup = h('colgroup');
+  const copy = h('table', { class: `${table.className} is-float` }, colgroup, head.cloneNode(true));
+  const inner = h('div', { class: 'thead-float-inner' }, copy);
+  const box = h('div', { class: 'thead-float', 'aria-hidden': 'true', hidden: true }, inner);
+  box.style.top = `${line}px`;
+  const top = h('div', { class: 'thead-mark' });
+  const bottom = h('div', { class: 'thead-mark end' });
+  const frame = wrap.parentElement.classList.contains('table-frame') ? wrap.parentElement : null;
+  const host = frame || h('div', { class: 'table-frame' });
+  if (!frame) {
+    wrap.before(host);
+    host.append(wrap);
+  }
+  host.prepend(top, box);
+  host.append(bottom);
 
-window.addEventListener('scroll', schedulePinTableHeads, { passive: true });
-window.addEventListener('resize', schedulePinTableHeads);
-document.addEventListener('toggle', schedulePinTableHeads, true); // a details element opened or closed above a table
+  // The copy's buttons stand in for the table's own: same order, no ids or focus keys, out of the tab order.
+  const own = [...head.querySelectorAll('button')];
+  [...copy.querySelectorAll('button')].forEach((b, i) => {
+    const o = own[i];
+    if (!o) return;
+    if (o.classList.contains('help') && o.helpData) {
+      const fresh = helpTip(o.helpData, o.helpName);
+      fresh.tabIndex = -1;
+      b.replaceWith(fresh);
+      return;
+    }
+    b.removeAttribute('data-fk');
+    b.tabIndex = -1;
+    b.addEventListener('click', () => o.click());
+  });
+  for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+
+  const sync = () => {
+    const cells = head.rows.length ? [...head.rows[head.rows.length - 1].cells] : [];
+    copy.style.width = `${table.getBoundingClientRect().width}px`;
+    colgroup.replaceChildren(...cells.map((c) => h('col', { css: { width: `${c.getBoundingClientRect().width}px` } })));
+    inner.style.width = `${wrap.clientWidth}px`;
+    inner.style.marginLeft = `${wrap.clientLeft}px`;
+    inner.scrollLeft = wrap.scrollLeft;
+    // The copy leaves before it would run past the table's last row.
+    bottom.style.bottom = `${Math.ceil(head.getBoundingClientRect().height)}px`;
+  };
+  const onScroll = () => { inner.scrollLeft = wrap.scrollLeft; };
+  wrap.addEventListener('scroll', onScroll, { passive: true });
+
+  const update = () => {
+    const stuck = top.getBoundingClientRect().top < line && bottom.getBoundingClientRect().top > line;
+    if (stuck && box.hidden) sync();
+    box.hidden = !stuck;
+  };
+  const io = new IntersectionObserver(update, { rootMargin: `${-line}px 0px 0px 0px`, threshold: [0, 1] });
+  io.observe(top);
+  io.observe(bottom);
+  const ro = new ResizeObserver(() => sync());
+  ro.observe(table);
+  ro.observe(wrap);
+  sync();
+  update();
+
+  return {
+    destroy() {
+      io.disconnect();
+      ro.disconnect();
+      wrap.removeEventListener('scroll', onScroll);
+      box.remove();
+      top.remove();
+      bottom.remove();
+    },
+  };
+}

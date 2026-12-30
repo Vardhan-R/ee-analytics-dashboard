@@ -441,8 +441,12 @@ button.link[aria-pressed="true"] {
   display: none;
 }
 
-/* The view switch and the methodology link sit at the right end of the header, wrapping under the data date. */
-.topbar .page-links {
+/* The view switch, the methodology link and the light/dark switch stay together at the right end of the header
+   (wrapping as one group under the data date on narrower windows). */
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
   margin-left: auto;
 }
 
@@ -550,6 +554,51 @@ button.link[aria-pressed="true"] {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: var(--shadow);
+}
+
+/* Repository menu: search, select-all and a list that scrolls inside the panel. */
+.menu-panel-repos {
+  width: min(320px, calc(100vw - 32px));
+  padding: 10px 0 6px;
+}
+
+.menu-search {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 0 12px 8px;
+  padding: 5px 8px;
+}
+
+.check.check-all {
+  margin: 0;
+  padding: 4px 12px 6px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.check.check-all .muted {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.menu-hint {
+  margin: 6px 12px 0;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.menu-panel fieldset.menu-list {
+  max-height: min(48vh, 360px);
+  margin: 0;
+  padding: 4px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.menu-list .check {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .menu-panel fieldset {
@@ -1083,9 +1132,10 @@ details.tree-panel[open] > summary {
   border-radius: 8px;
 }
 
-/* Column names stay in view: while a long dashboard table scrolls with the page, its head is moved down to sit
-   just below the (sticky) page header (lib.js, pinTableHeads); inside a modal sheet, whose table frame scrolls by
-   itself, the head is simply sticky. The head stays above the sticky first column. */
+/* Column names stay in view: while a long dashboard table scrolls with the page, a copy of its head is held just
+   below the page header by CSS (sticky), switched on and off at the table's edges and kept as wide as the table
+   (lib.js, floatTableHeads). Inside a modal sheet, whose table frame scrolls by itself, the head is simply sticky.
+   The head stays above the sticky first column. */
 .data > thead {
   position: relative;
   z-index: 3;
@@ -1094,6 +1144,41 @@ details.tree-panel[open] > summary {
 dialog .data > thead {
   position: sticky;
   top: 0;
+}
+
+.table-frame {
+  position: relative;
+}
+
+.thead-float {
+  position: sticky;
+  z-index: 6;
+  height: 0;
+  overflow: visible;
+}
+
+.thead-float-inner {
+  overflow: hidden;
+  box-shadow: 0 3px 6px -3px rgba(0, 0, 0, 0.25);
+}
+
+.thead-float-inner > table.data {
+  table-layout: fixed;
+  max-width: none;
+}
+
+.thead-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.thead-mark.end {
+  top: auto;
 }
 
 /* The header's bottom rule travels with it (collapsed table borders stay behind when the head moves). */

@@ -887,8 +887,37 @@ async function runViewport(page, vp, ctx) {
     check(tag('CSV links carry the same filters'), a.csv.length >= 3 && a.csv.every((href) => href.includes(`repos=${rest.join(',')}`)), JSON.stringify(a.csv));
     await noOverflow('repository menu open');
     await page.fold(`${vp.width}-filter-menu-fold`);
+    await page.tabTo('#repo-all', { shift: true });
+    const partial = await page.eval("document.querySelector('#repo-all').indeterminate");
+    check(tag('select-all box is partly ticked while some repositories are left out'), partial === true, String(partial));
+    await page.press('Space');
+    await page.waitFor("!location.hash.includes('repos=')", 'the repository filter to reset', 3000);
+    await page.settled();
+
+    // Deselect all applies nothing until a repository is ticked; search narrows the list.
+    await page.press('Space');
+    const none = await page.eval(`({
+      hash: location.hash, checked: document.querySelectorAll('#repo-list input:checked').length,
+      hint: !document.querySelector('#repo-hint').hidden,
+      scroll: getComputedStyle(document.querySelector('#repo-list')).overflowY,
+    })`);
+    check(tag('deselect all clears the ticks without applying an empty filter'), !none.hash.includes('repos=') && none.checked === 0 && none.hint && none.scroll === 'auto', JSON.stringify(none));
+    const target = meta.repos[meta.repos.length - 1];
+    await page.tabTo('#repo-search', { shift: true });
+    await page.type(target.name.slice(0, Math.min(6, target.name.length)).toLowerCase());
+    const found = await page.eval(`[...document.querySelectorAll('#repo-list label.check')].filter((l) => !l.hidden).map((l) => l.querySelector('input').value)`);
+    check(tag('repository search narrows the list'), found.includes(String(target.id)) && found.length <= meta.repos.length, JSON.stringify(found));
+    await page.tabTo(`#repo-opt-${target.id}`);
+    await page.press('Space');
+    await page.waitFor(`location.hash.includes('repos=${target.id}')`, 'one repository to apply', 3000);
+    await page.settled();
+    check(tag('ticking one repository after deselect all applies it alone'), (await page.eval("document.querySelector('#repo-count').textContent")) === `1 of ${meta.repos.length}`);
+    await page.tabTo('#repo-search', { shift: true });
+    await page.press('Escape'); // clears the search, keeps the menu open
+    const cleared = await page.eval("({ value: document.querySelector('#repo-search').value, open: document.querySelector('#repo-filter').open, shown: [...document.querySelectorAll('#repo-list label.check')].filter((l) => !l.hidden).length })");
+    check(tag('Escape in the search clears it and keeps the menu open'), cleared.value === '' && cleared.open && cleared.shown === meta.repos.length, JSON.stringify(cleared));
     await page.tabTo('#repo-all');
-    await page.press('Enter');
+    await page.press('Space'); // partly ticked: select all
     await page.waitFor("!location.hash.includes('repos=')", 'the repository filter to reset', 3000);
     await page.settled();
     await page.press('Escape');
@@ -1135,18 +1164,27 @@ async function runViewport(page, vp, ctx) {
   if (!vp.mobile) {
     await step(tag('pinned table heads'), async () => {
       await page.goto('/classic#/initiatives');
-      // The page moves the head on the next animation frame after a scroll; the test applies it directly
-      // (a background tab may not run animation frames).
-      const r = await page.eval(`(async () => {
+      await page.eval(`(() => { const t = document.getElementById('table-init'); window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY + Math.min(400, t.offsetHeight / 2)); return true; })()`);
+      await page.waitFor("(() => { const f = document.querySelector('#table-init').closest('.table-frame').querySelector('.thead-float'); return f && !f.hidden; })()", 'the table head copy to show', 3000);
+      const r = await page.eval(`(() => {
         const table = document.getElementById('table-init');
-        window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + Math.min(400, table.offsetHeight / 2));
-        (await import('/static/lib.js')).pinTableHeads();
-        const head = table.tHead.getBoundingClientRect();
-        const bar = document.querySelector('.site-header').getBoundingClientRect().bottom;
-        return { headTop: Math.round(head.top), barBottom: Math.round(bar), tableTop: Math.round(table.getBoundingClientRect().top) };
+        const float = table.closest('.table-frame').querySelector('.thead-float');
+        const copy = float.querySelector('thead');
+        const leaf = (head) => [...head.rows[head.rows.length - 1].cells].map((c) => Math.round(c.getBoundingClientRect().width));
+        return {
+          copyTop: Math.round(copy.getBoundingClientRect().top),
+          barBottom: Math.round(document.querySelector('.site-header').getBoundingClientRect().bottom),
+          tableTop: Math.round(table.getBoundingClientRect().top),
+          sticky: getComputedStyle(float).position,
+          widths: JSON.stringify(leaf(copy)) === JSON.stringify(leaf(table.tHead)),
+          hidden: float.getAttribute('aria-hidden'),
+        };
       })()`);
-      check(tag('scrolled table: its head sits just below the page header'), r.tableTop < r.barBottom && Math.abs(r.headTop - r.barBottom) <= 2, JSON.stringify(r));
+      check(tag('scrolled table: a CSS-sticky copy of its head sits just below the page header, same column widths'),
+        r.tableTop < r.barBottom && Math.abs(r.copyTop - r.barBottom) <= 2 && r.sticky === 'sticky' && r.widths && r.hidden === 'true', JSON.stringify(r));
       await page.eval('window.scrollTo(0, 0)');
+      await page.waitFor("document.querySelector('#table-init').closest('.table-frame').querySelector('.thead-float').hidden", 'the copy to hide at the top', 3000);
+      check(tag('back at the top the table shows its own head only'), true);
     });
   }
 

@@ -75,6 +75,14 @@ a {
   margin-left: auto;
 }
 
+/* View switch, methodology link and light/dark switch: one group at the right end. */
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  margin-left: auto;
+}
+
 .m-link {
   color: var(--accent);
   text-decoration: none;

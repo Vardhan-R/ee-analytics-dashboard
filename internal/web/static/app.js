@@ -4,7 +4,7 @@
 
 import {
   h, api, getState, setRouteHandler, navigate, hrefFor, filterParams, errorBox, fmtMonth, fmtDateTime, fmtInt,
-  markScrollRegions, hideTip, isShown, pinTableHeads,
+  markScrollRegions, hideTip, isShown, floatTableHeads,
 } from './lib.js';
 import { disposeCharts } from './chart.js';
 import { orgView } from './view-org.js';
@@ -92,30 +92,92 @@ function buildChrome() {
   const period = h('div', { class: 'fb-item fb-period', role: 'group', 'aria-label': 'Period' },
     h('label', { class: 'fb-label', for: 'period-from' }, 'Period'), from, h('span', { 'aria-hidden': 'true' }, '→'), to, reset);
 
-  // Repositories: multi-select popover with a count chip.
+  // Repositories: multi-select popover with a count chip, a search box, a select-all box and a scrolling list.
+  // Each tick applies at once; with nothing ticked (after "deselect all") nothing is applied until a repository
+  // is ticked again, so a reader can start from an empty selection.
   const repos = meta.repos || [];
   const count = h('span', { class: 'chip count', id: 'repo-count' });
   const boxes = repos.map((r) => {
     const input = h('input', { type: 'checkbox', value: r.id, id: `repo-opt-${r.id}` });
-    input.addEventListener('change', () => {
-      const picked = boxes.filter((b) => b.input.checked).map((b) => b.repo.id);
-      navigate({ repos: picked.length === repos.length ? [] : picked, repo: 0 });
-    });
-    return { repo: r, input };
+    const label = h('label', { class: 'check', for: input.id }, input, h('span', null, r.name),
+      r.status && r.status !== 'ACTIVE' ? h('span', { class: 'muted' }, ` ${r.status.toLowerCase()}`) : null);
+    return { repo: r, input, label, name: r.name.toLowerCase() };
   });
-  const allBtn = h('button', { type: 'button', class: 'btn small', id: 'repo-all', on: { click: () => navigate({ repos: [], repo: 0 }) } }, 'All repositories');
+  const search = h('input', {
+    type: 'search', id: 'repo-search', class: 'menu-search', placeholder: 'Search repositories', autocomplete: 'off',
+    'aria-label': 'Search repositories', 'aria-controls': 'repo-list',
+  });
+  const allBox = h('input', { type: 'checkbox', id: 'repo-all' });
+  const allText = h('span', null, 'Select all');
+  const allCount = h('span', { class: 'muted' });
+  const hint = h('p', { class: 'menu-hint', id: 'repo-hint', role: 'status', hidden: true }, 'Nothing selected: tick at least one repository.');
+  const noMatch = h('p', { class: 'menu-hint', hidden: true }, 'No repository matches.');
+  const shown = () => boxes.filter((b) => !b.label.hidden);
+  const syncAll = () => {
+    const vis = shown();
+    const n = vis.filter((b) => b.input.checked).length;
+    allBox.checked = vis.length > 0 && n === vis.length;
+    allBox.indeterminate = n > 0 && n < vis.length;
+    allBox.disabled = vis.length === 0;
+    allText.textContent = search.value.trim() ? 'Select all matches' : 'Select all';
+    allCount.textContent = ` ${fmtInt(n)} of ${fmtInt(vis.length)}`;
+  };
+  const apply = () => {
+    syncAll();
+    const picked = boxes.filter((b) => b.input.checked).map((b) => b.repo.id);
+    hint.hidden = picked.length > 0;
+    if (!picked.length) return;
+    navigate({ repos: picked.length === repos.length ? [] : picked, repo: 0 });
+  };
+  for (const b of boxes) b.input.addEventListener('change', apply);
+  allBox.addEventListener('change', () => {
+    for (const b of shown()) b.input.checked = allBox.checked;
+    apply();
+  });
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    for (const b of boxes) b.label.hidden = Boolean(q) && !b.name.includes(q);
+    noMatch.hidden = shown().length > 0;
+    syncAll();
+  });
+  const list = h('fieldset', { class: 'menu-list', id: 'repo-list' },
+    h('legend', { class: 'sr-only' }, 'Filter by repository'), boxes.map((b) => b.label));
   const repoMenu = h('details', { class: 'fb-item menu', id: 'repo-filter' },
     h('summary', { id: 'repo-summary' }, h('span', { class: 'fb-label' }, 'Repositories'), count),
-    h('div', { class: 'menu-panel' },
-      h('fieldset', null, h('legend', null, 'Filter by repository'),
-        boxes.map((b) => h('label', { class: 'check', for: b.input.id }, b.input, h('span', null, b.repo.name),
-          b.repo.status && b.repo.status !== 'ACTIVE' ? h('span', { class: 'muted' }, ` ${b.repo.status.toLowerCase()}`) : null))),
-      allBtn));
+    h('div', { class: 'menu-panel menu-panel-repos' },
+      search,
+      h('label', { class: 'check check-all', for: allBox.id }, allBox, allText, allCount),
+      hint, noMatch, list));
+  const resetBoxes = () => {
+    const picked = new Set(getState().repos);
+    for (const b of boxes) b.input.checked = picked.size === 0 || picked.has(b.repo.id);
+    hint.hidden = true;
+    syncAll();
+  };
+  repoMenu.addEventListener('toggle', () => {
+    if (repoMenu.open) {
+      // Straight to the search box, unless the reader has already moved on.
+      if (document.activeElement === repoMenu.querySelector('summary')) search.focus({ preventScroll: true });
+      return;
+    }
+    // Closed with nothing ticked or a search typed: back to the applied selection, full list.
+    search.value = '';
+    for (const b of boxes) b.label.hidden = false;
+    noMatch.hidden = true;
+    resetBoxes();
+  });
   document.addEventListener('click', (e) => {
     if (repoMenu.open && !repoMenu.contains(e.target)) repoMenu.open = false;
   });
   repoMenu.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && repoMenu.open) {
+      if (e.target === search && search.value) {
+        // The first Escape clears the search, the next one closes the menu.
+        e.preventDefault();
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        return;
+      }
       e.preventDefault();
       repoMenu.open = false;
       repoMenu.querySelector('summary').focus();
@@ -133,7 +195,7 @@ function buildChrome() {
     meta.published_at ? ` · published ${fmtDateTime(meta.published_at)}` : '',
     ` · role ${meta.role}`);
 
-  chrome = { links, crumbs, scope, mode, teamBtn, selfBtn, period, from, to, reset, first, last, repoMenu, boxes, count, allBtn, mtd, scopeNote };
+  chrome = { links, crumbs, scope, mode, teamBtn, selfBtn, period, from, to, reset, first, last, repoMenu, boxes, count, resetBoxes, mtd, scopeNote };
 }
 
 function updateChrome(st, treeNodes) {
@@ -186,10 +248,9 @@ function updateChrome(st, treeNodes) {
   chrome.period.classList.toggle('is-inactive', !def.usesFilters);
 
   const picked = new Set(st.repos);
-  for (const b of chrome.boxes) b.input.checked = picked.size === 0 || picked.has(b.repo.id);
+  chrome.resetBoxes();
   const total = chrome.boxes.length;
   chrome.count.textContent = picked.size === 0 ? `All ${fmtInt(total)}` : `${fmtInt(picked.size)} of ${fmtInt(total)}`;
-  chrome.allBtn.setAttribute('aria-disabled', picked.size === 0 ? 'true' : 'false');
   chrome.repoMenu.classList.toggle('is-inactive', !def.usesFilters);
 
   const partial = meta.partial_month || '';
@@ -302,6 +363,8 @@ function finish(st, treeNodes, content, saved) {
   const moved = lastRendered.view !== st.view || lastRendered.node !== st.node;
   updateChrome(st, treeNodes);
   els.main.replaceChildren(content);
+  // Table frames are added before focus is restored: moving a table into its frame would drop focus inside it.
+  floatTableHeads(els.main);
   // Modal sheets of the view (the bug list of an initiative) open once they are in the document.
   for (const d of els.main.querySelectorAll('dialog[data-modal]')) if (!d.open) d.showModal();
   els.main.dataset.view = st.view;
@@ -312,7 +375,6 @@ function finish(st, treeNodes, content, saved) {
   restoreUi(saved, moved);
   lastRendered = { view: st.view, node: st.node };
   markScrollRegions(els.main);
-  pinTableHeads();
 }
 
 // ---------------------------------------------------------------- start
@@ -334,15 +396,23 @@ async function start() {
   buildChrome();
   // The sticky organisation panel sits below the sticky header, whatever height the filter bar wraps to.
   const header = document.querySelector('.site-header');
+  // The floating table heads sit just below it too: they follow when its height changes (the filter bar wraps).
+  let headerH = 0;
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty('--header-h', `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    const height = Math.ceil(header.getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--header-h', `${height}px`);
+    if (headerH && height !== headerH) floatTableHeads(els.main);
+    headerH = height;
   }).observe(header);
   setRouteHandler(route);
   narrowQuery.addEventListener('change', route);
   let resizeTimer = 0;
   window.addEventListener('resize', () => {
     window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => markScrollRegions(els.main), 150);
+    resizeTimer = window.setTimeout(() => {
+      markScrollRegions(els.main);
+      floatTableHeads(els.main);
+    }, 150);
   });
   route();
 }
