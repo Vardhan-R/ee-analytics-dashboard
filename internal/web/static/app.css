@@ -441,6 +441,11 @@ button.link[aria-pressed="true"] {
   display: none;
 }
 
+/* The view switch and the methodology link sit at the right end of the header, wrapping under the data date. */
+.topbar .page-links {
+  margin-left: auto;
+}
+
 .data-through {
   margin: 0;
   color: var(--ink-2);
@@ -573,6 +578,7 @@ button.link[aria-pressed="true"] {
     top: 0;
     z-index: 30;
   }
+
 }
 
 /* ---------------------------------------------------------------- page */
@@ -1077,6 +1083,29 @@ details.tree-panel[open] > summary {
   border-radius: 8px;
 }
 
+/* Column names stay in view: while a long dashboard table scrolls with the page, its head is moved down to sit
+   just below the (sticky) page header (lib.js, pinTableHeads); inside a modal sheet, whose table frame scrolls by
+   itself, the head is simply sticky. The head stays above the sticky first column. */
+.data > thead {
+  position: relative;
+  z-index: 3;
+}
+
+dialog .data > thead {
+  position: sticky;
+  top: 0;
+}
+
+/* The header's bottom rule travels with it (collapsed table borders stay behind when the head moves). */
+.data > thead > tr:last-child > th,
+.data > thead > tr:last-child > td {
+  box-shadow: inset 0 -1px 0 var(--line-strong);
+}
+
+.data.sticky-first > thead > tr:last-child > th:first-child:not([colspan]) {
+  box-shadow: inset 0 -1px 0 var(--line-strong), 1px 0 0 var(--line);
+}
+
 table.data {
   width: 100%;
   border-collapse: collapse;
@@ -1238,6 +1267,17 @@ table.data {
 
 .sort:hover .sort-label {
   color: var(--ink);
+}
+
+/* A column name with its "?": kept on one line with the sort button, aligned like the column. */
+.th-help {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0;
+}
+
+.th-help > .help {
+  margin-bottom: 1px;
 }
 
 .sort-mark {
@@ -1406,6 +1446,110 @@ table.data {
 
 .mini-bar.mtd {
   background: repeating-linear-gradient(45deg, var(--series-1) 0 2px, var(--series-1-tint) 2px 4px);
+}
+
+/* ---------------------------------------------------------------- modal sheet (bug list of an initiative) */
+
+dialog.sheet {
+  width: min(1400px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100vh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+dialog.sheet::backdrop {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+/* The page behind a modal sheet does not scroll. */
+body:has(dialog.sheet[open]) {
+  overflow: hidden;
+}
+
+.sheet-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 50px);
+}
+
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-title {
+  min-width: 0;
+}
+
+.sheet-title h2 {
+  margin: 0;
+}
+
+.sheet-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.sheet-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-close {
+  font-weight: 600;
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 16px 14px;
+}
+
+/* Inside the sheet the table frame takes the remaining height and scrolls; its column names stick. */
+.sheet-body > .table-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.sheet-body > .notes {
+  flex: none;
+}
+
+@media (max-width: 700px) {
+  dialog.sheet {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .sheet-frame {
+    height: 100%;
+    max-height: none;
+  }
 }
 
 /* ---------------------------------------------------------------- chart */
@@ -1724,6 +1868,15 @@ button.chart-hit {
 }
 
 /* ---------------------------------------------------------------- methodology and sign-in pages */
+
+body.doc [id] {
+  scroll-margin-top: 72px;
+}
+
+body.doc tr:target > th,
+body.doc tr:target > td {
+  background: var(--sel);
+}
 
 body.doc main {
   max-width: 860px;

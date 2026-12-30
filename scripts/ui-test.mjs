@@ -443,6 +443,13 @@ async function runViewport(page, vp, ctx) {
         axisTitle: text('.chart-svg .axis-title'),
         footer: text('.site-footer'),
         methodology: Boolean(document.querySelector('.site-footer a[href="/methodology"]')),
+        headerLinks: {
+          methodology: visible('.site-header .page-links a.method-link[href="/methodology"]'),
+          current: text('.site-header .view-switch a[aria-current="page"]'),
+          minimal: visible('.site-header .view-switch a[href^="/"]#to-minimal'),
+        },
+        statHelp: document.querySelectorAll('#summary .stat dt .help').length,
+        trendHelp: Boolean(document.querySelector('#trend-title + .help')),
       };
     })()`);
     check(tag('selected scope name is shown'), s.title === root.name, `got ${s.title}`);
@@ -465,6 +472,8 @@ async function runViewport(page, vp, ctx) {
     check(tag('month-to-date badge in the filter bar'), Boolean(s.mtdBadge) && /month-to-date/.test(s.mtdBadge) && s.mtdBadge.includes(monthLabel(meta.partial_month)), `got ${s.mtdBadge}`);
     check(tag('month-to-date column is hatched and labelled MTD'), s.chartMtd.includes('MTD') && s.hatched >= 1 && /month-to-date/.test(s.legend || ''), JSON.stringify([s.chartMtd, s.hatched, s.legend]));
     check(tag('trend chart drawn with a unit on its axis'), s.columns >= 2 && Boolean(s.axisTitle), `${s.columns} columns, axis "${s.axisTitle}"`);
+    check(tag('header: Minimal | Detailed switch and the Methodology link'), s.headerLinks.methodology && s.headerLinks.minimal && s.headerLinks.current === 'Detailed', JSON.stringify(s.headerLinks));
+    check(tag('summary figures and the trend title carry a "?" explanation'), s.statHelp === s.stats.length && s.trendHelp, `${s.statHelp} of ${s.stats.length}, trend ${s.trendHelp}`);
     check(tag('footer links methodology and names the run'), s.methodology && s.footer.includes(`Run ${meta.run_id}`) && s.footer.includes(meta.version) && s.footer.includes(meta.config_hash), s.footer);
     await noOverflow('default screen');
     await page.fold(`${vp.width}-org-default-fold`);
@@ -951,8 +960,27 @@ async function runViewport(page, vp, ctx) {
     await page.settled();
     const bugs = await page.eval("({ rows: document.querySelectorAll('#table-bugs tbody tr[data-row]').length, head: (document.querySelector('#bug-list h2') || {}).textContent })");
     check(tag('initiative row drills to its bug list'), bugs.rows > 0 && bugs.rows <= first.summary.raw && (bugs.head || '').includes(first.key), JSON.stringify(bugs));
+    const sheet = await page.eval(`(() => {
+      const d = document.getElementById('bug-list');
+      const close = d && d.querySelector('[data-fk="bugs-close"]');
+      const r = close && close.getBoundingClientRect();
+      return {
+        modal: Boolean(d && d.tagName === 'DIALOG' && d.open && d.matches(':modal')),
+        closeInView: Boolean(r && r.top >= 0 && r.bottom <= innerHeight),
+        focus: document.activeElement && document.activeElement.dataset.fk,
+        stickyHead: getComputedStyle(document.querySelector('#table-bugs > thead')).position,
+      };
+    })()`);
+    check(tag('bug list opens as a modal sheet with its Close button in view and focused'), sheet.modal && sheet.closeInView && sheet.focus === 'bugs-close' && sheet.stickyHead === 'sticky', JSON.stringify(sheet));
     await noOverflow('bug list');
     await shot('initiatives-bugs');
+    // Close with the focused Close button. (Escape closes a modal dialog natively; in this harness's headless tab
+    // it also marks the page hidden, which stops all later drawing, so it is checked by hand, not here.)
+    await page.press('Enter');
+    await page.waitFor("!location.hash.includes('bugs=')", 'the bug list to close', 3000);
+    await page.settled();
+    const closed = await page.eval(`({ open: Boolean(document.querySelector('dialog[open]')), focus: document.activeElement && document.activeElement.dataset.fk })`);
+    check(tag('Close shuts the bug list and returns focus to its row'), !closed.open && closed.focus === `bugs-project:${first.project_id}`, JSON.stringify(closed));
   });
 
   // ---- sources
@@ -1078,6 +1106,106 @@ async function runViewport(page, vp, ctx) {
     check(tag('methodology page uses the shared stylesheet'), s.css && /system-ui/.test(s.font) && s.h1.length > 0, JSON.stringify(s));
     await noOverflow('methodology');
     await shot('methodology');
+  });
+
+  // ---- explanations of measures: every "?" links to an anchor that exists on the methodology page
+  await step(tag('measure explanations'), async () => {
+    await page.goto('/classic#/org');
+    const r = await page.eval(`(async () => {
+      const { HELP } = await import('/static/metrics.js');
+      const html = await (await fetch('/methodology')).text();
+      const anchors = Object.values(HELP).map(([, href]) => href.split('#')[1]);
+      return { count: anchors.length, missing: anchors.filter((a) => !html.includes('id="' + a + '"')) };
+    })()`);
+    check(tag('every explanation links to an existing methodology anchor'), r.count > 20 && r.missing.length === 0, JSON.stringify(r));
+    await page.focusTop();
+    await page.tabTo('#summary .stat .help');
+    const tip = await page.eval(`(() => {
+      const t = document.getElementById('helptip');
+      const a = t && t.querySelector('a.helptip-more');
+      return { shown: Boolean(t && !t.hidden), text: t ? t.textContent : '', href: a ? a.getAttribute('href') : '' };
+    })()`);
+    check(tag('"?" shows a short explanation with a Learn more link on keyboard focus'), tip.shown && tip.text.length > 40 && /^\/methodology#m-/.test(tip.href), JSON.stringify(tip));
+    await page.press('Escape');
+    const hidden = await page.eval("({ hidden: document.getElementById('helptip').hidden, focus: document.activeElement && document.activeElement.className })");
+    check(tag('Escape hides the explanation and keeps focus on the "?"'), hidden.hidden && hidden.focus === 'help', JSON.stringify(hidden));
+  });
+
+  // ---- long tables keep their column names in view (wide: below the sticky page header)
+  if (!vp.mobile) {
+    await step(tag('pinned table heads'), async () => {
+      await page.goto('/classic#/initiatives');
+      // The page moves the head on the next animation frame after a scroll; the test applies it directly
+      // (a background tab may not run animation frames).
+      const r = await page.eval(`(async () => {
+        const table = document.getElementById('table-init');
+        window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + Math.min(400, table.offsetHeight / 2));
+        (await import('/static/lib.js')).pinTableHeads();
+        const head = table.tHead.getBoundingClientRect();
+        const bar = document.querySelector('.site-header').getBoundingClientRect().bottom;
+        return { headTop: Math.round(head.top), barBottom: Math.round(bar), tableTop: Math.round(table.getBoundingClientRect().top) };
+      })()`);
+      check(tag('scrolled table: its head sits just below the page header'), r.tableTop < r.barBottom && Math.abs(r.headTop - r.barBottom) <= 2, JSON.stringify(r));
+      await page.eval('window.scrollTo(0, 0)');
+    });
+  }
+
+  // ---- minimal view
+  await step(tag('minimal view'), async () => {
+    const ready = "(() => { const m = document.getElementById('m-main'); return Boolean(m && m.getAttribute('aria-busy') === 'false' && document.querySelector('.m-figs')); })()";
+    const open = async (hash) => {
+      await page.cdp.send('Page.navigate', { url: `${BASE}/${hash}` });
+      await page.waitFor("document.readyState === 'complete'", 'the minimal view');
+      await page.waitFor(ready, 'the minimal view to render');
+      await page.waitFor("Boolean(document.querySelector('.m-trend .chart-svg'))", 'the minimal chart to draw');
+      await page.eval('Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), new Promise((r) => setTimeout(() => r(false), 500))])');
+    };
+    // Month and year labels of the axis never overlap, whatever the period.
+    const axis = `(() => {
+      const labels = [...document.querySelectorAll('.m-trend .chart-svg text.tick.month, .m-trend .chart-svg text.tick.year')].map((t) => t.getBoundingClientRect());
+      let overlaps = 0;
+      for (let i = 0; i < labels.length; i += 1) for (let j = i + 1; j < labels.length; j += 1) {
+        const a = labels[i]; const b = labels[j];
+        if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) overlaps += 1;
+      }
+      const yTicks = [...document.querySelectorAll('.m-trend .chart-svg text.tick')].filter((t) => t.getAttribute('text-anchor') === 'end').map((t) => t.textContent);
+      return { labels: labels.length, overlaps, yTicks, hits: document.querySelectorAll('.m-trend .chart-hit').length,
+        periods: [...document.querySelectorAll('.m-seg[aria-label="Period"] button')].map((b) => b.textContent),
+        metric: document.getElementById('m-metric') && document.getElementById('m-metric').value,
+        options: [...document.querySelectorAll('#m-metric option')].map((o) => o.value),
+        help: document.querySelectorAll('.m-fig dt .help').length + document.querySelectorAll('.m-trend-head .help').length,
+        current: (document.querySelector('.view-switch a[aria-current="page"]') || {}).textContent,
+        methodology: Boolean(document.querySelector('.m-top a.method-link[href="/methodology"]')) };
+    })()`;
+    await open('');
+    const a = await page.eval(axis);
+    check(tag('minimal: the five periods'), JSON.stringify(a.periods) === JSON.stringify(['All time', 'Last 5 years', 'Last 3 years', 'Last 1 year', 'Last 6 months']), JSON.stringify(a.periods));
+    check(tag('minimal: measure selector, default net LOC per active person-month'), a.metric === 'net_per_pm' && ['commits', 'prs_completed', 'prs_merged', 'cycle_median_seconds'].every((k) => a.options.includes(k)), JSON.stringify(a.options));
+    check(tag('minimal: numbered y-axis'), a.yTicks.length >= 2 && a.yTicks.some((t) => /\d/.test(t)), JSON.stringify(a.yTicks));
+    check(tag('minimal: all time, month axis labels do not overlap'), a.labels >= 2 && a.overlaps === 0 && a.hits >= 2, JSON.stringify(a));
+    check(tag('minimal: header switch, Methodology link and "?" explanations'), a.current === 'Minimal' && a.methodology && a.help === 5, JSON.stringify(a));
+    // Hovering a column shows its month, year and value.
+    const pt = await page.eval(`(() => { const hits = document.querySelectorAll('.m-trend .chart-hit'); const el = hits[hits.length - 2]; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+    await page.eval('Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), new Promise((r) => setTimeout(() => r(false), 500))])');
+    await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+    await sleep(150);
+    const tipText = await page.eval("(() => { const t = document.getElementById('tooltip'); return t && !t.hidden ? t.textContent : ''; })()");
+    const shownMonth = ctx.rootScope.monthly[ctx.rootScope.monthly.length - 2].month;
+    check(tag('minimal: hovering a column shows its month, year and value'), tipText.startsWith(monthLabel(shownMonth)) && /\d/.test(tipText.slice(monthLabel(shownMonth).length)), tipText);
+    await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await noOverflow('minimal');
+    await shot('minimal');
+    for (const [key, months] of [['5y', 60], ['3y', 36], ['1y', 12], ['6m', 6]]) {
+      await open(`#period=${key}`);
+      const b = await page.eval(axis);
+      check(tag(`minimal: ${key} shows at most ${months} months with readable labels`), b.hits >= 1 && b.hits <= months && b.overlaps === 0, JSON.stringify({ hits: b.hits, labels: b.labels, overlaps: b.overlaps }));
+    }
+    await open('#metric=commits');
+    const c = await page.eval("({ metric: document.getElementById('m-metric').value, unit: (document.querySelector('.m-trend .axis-title') || {}).textContent })");
+    check(tag('minimal: the chosen measure is drawn and kept in the address'), c.metric === 'commits' && c.unit === 'commits', JSON.stringify(c));
+    await page.eval("(() => { const s = document.getElementById('m-metric'); s.value = 'prs_completed'; s.dispatchEvent(new Event('change')); return true; })()");
+    await page.waitFor("location.hash.includes('metric=prs_completed') && document.getElementById('m-metric') && document.getElementById('m-metric').value === 'prs_completed'", 'the measure to change', 5000);
+    check(tag('minimal: changing the measure updates the address'), true);
   });
 
   // ---- error state

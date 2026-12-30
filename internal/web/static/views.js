@@ -2,9 +2,10 @@
 
 import {
   h, card, buildTable, Notes, numNode, naNode, isNA, count, na, fmtInt, fmtPct, fmtDuration, fmtMonth, fmtDate, fmtDateTime,
-  kindTag, chip, csvLink, api, filterParams, navigate, errorBox, externalLink,
+  kindTag, chip, csvLink, api, filterParams, navigate, errorBox, externalLink, helpTip,
 } from './lib.js';
 import { columnChart } from './chart.js';
+import { helpFor } from './metrics.js';
 
 function viewHead(title, ...sub) {
   return h('header', { class: 'scope-head' }, h('div', { class: 'scope-title' }, h('h1', { id: 'view-title' }, title), h('p', { class: 'scope-sub' }, sub)));
@@ -237,15 +238,15 @@ function breakdown(map) {
 function bugColumns(notes, onBugs, openScope) {
   const s = (row) => row.summary;
   const int = (key, label, group, title, extra) => ({
-    key, label, group, title, num: true, value: (row) => s(row)[key],
+    key, label, group, title, help: helpFor(key), num: true, value: (row) => s(row)[key],
     cell: (row) => { const t = extra ? extra(s(row)) : null; return t ? h('span', { title: t }, fmtInt(s(row)[key])) : fmtInt(s(row)[key]); },
   });
   const dur = (key, label, group, title) => ({
-    key, label, group, title, unit: 'time · n = bugs', num: true, value: (row) => (isNA(s(row)[key]) ? null : s(row)[key].v),
+    key, label, group, title, help: helpFor(key), unit: 'time · n = bugs', num: true, value: (row) => (isNA(s(row)[key]) ? null : s(row)[key].v),
     cell: (row) => numNode(s(row)[key], 'duration', notes, { den: true }),
   });
   const known = (key, knownKey, label, group, title) => ({
-    key, label, group, title, unit: 'of known', num: true, value: (row) => s(row)[key],
+    key, label, group, title, help: helpFor(key), unit: 'of known', num: true, value: (row) => s(row)[key],
     cell: (row) => (s(row)[knownKey] ? `${fmtInt(s(row)[key])} of ${fmtInt(s(row)[knownKey])}` : naNode('field not known for any eligible bug', notes)),
   });
   return [
@@ -253,7 +254,7 @@ function bugColumns(notes, onBugs, openScope) {
       key: 'name', label: 'Initiative or team', head: true, value: (row) => row.label,
       cell: (row) => h('span', { class: 'row-name' },
         h('button', {
-          type: 'button', class: 'link expander', 'aria-expanded': openScope === row.scope ? 'true' : 'false', title: 'List the bugs',
+          type: 'button', class: 'link expander', 'aria-haspopup': 'dialog', 'aria-expanded': openScope === row.scope ? 'true' : 'false', title: 'List the bugs',
           data: { fk: `bugs-${row.scope}` }, on: { click: () => onBugs(openScope === row.scope ? '' : row.scope) },
         }, h('span', { class: 'chev', 'aria-hidden': 'true' }), row.label),
         row.sub ? h('span', { class: 'row-sub' }, row.sub) : null,
@@ -275,39 +276,69 @@ function bugColumns(notes, onBugs, openScope) {
   ];
 }
 
+/**
+ * The bugs of one initiative or team, in a modal sheet over the page: it opens where the reader is, keeps its
+ * title, counts and Close button in view while the list scrolls (the column names stick too), and closes with
+ * Close, Escape or a click outside. Focus returns to the row that opened it. The selection stays in the address
+ * (bugs=…), so the open list survives a reload and can be shared.
+ */
 function bugList(st, data, label) {
-  const close = h('button', { type: 'button', class: 'btn small', data: { fk: 'bugs-close' }, on: { click: () => navigate({ bugs: '', all: false }, { replace: true }) } }, 'Close');
-  if (data.bugsErr) return card(`Bugs · ${label}`, { id: 'bug-list', controls: close }, errorBox(data.bugsErr));
-  const { rows, total } = data.bugs;
-  const notes = new Notes();
-  const seconds = (key) => ({
-    num: true, value: (row) => row[key],
-    cell: (row) => (row[key] === null || row[key] === undefined ? naNode(row.incomplete_reason || 'duration not available', notes) : fmtDuration(row[key])),
+  const dialog = h('dialog', { class: 'sheet', id: 'bug-list', 'aria-labelledby': 'bug-list-h', data: { modal: '1' } });
+  const close = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    if (!dialog.isConnected) return; // replaced by a re-render, not closed by the reader
+    const opener = document.querySelector(`[data-fk="bugs-${CSS.escape(st.bugs)}"]`);
+    if (opener) opener.focus({ preventScroll: true });
+    navigate({ bugs: '', all: false }, { replace: true });
   });
-  const table = buildTable({
-    id: 'bugs', label: `Bugs of ${label}`, rows, rowKey: (row) => row.key, empty: 'No bug in this set.',
-    columns: [
-      { key: 'key', label: 'Bug', head: true, value: (row) => row.key, cell: (row) => externalLink(row.url, row.key) },
-      { key: 'state', label: 'State', value: (row) => row.state, cell: (row) => lower(row.state) },
-      { key: 'status', label: 'Status', value: (row) => row.status, cell: (row) => row.status },
-      { key: 'priority', label: 'Priority', value: (row) => row.priority, cell: (row) => row.priority || '—' },
-      { key: 'created', label: 'Created', unit: 'UTC', value: (row) => row.created, cell: (row) => fmtDate(row.created) },
-      { key: 'resolved', label: 'Resolved', unit: 'UTC', value: (row) => row.resolved_at || null, cell: (row) => (row.resolved_at ? fmtDate(row.resolved_at) : '—') },
-      { key: 'eligible', label: 'Eligibility', value: (row) => (row.eligible ? 'eligible' : `excluded ${row.exclusion || ''}`), cell: (row) => (row.eligible ? 'eligible' : `excluded · ${row.exclusion || 'no reason recorded'}`) },
-      { key: 'complete', label: 'Duration data', value: (row) => (row.complete ? 'complete' : `incomplete ${row.incomplete_reason || ''}`), cell: (row) => (row.complete ? 'complete' : `incomplete · ${row.incomplete_reason || 'no reason recorded'}`) },
-      { key: 'running', label: 'Running time', ...seconds('running_seconds') },
-      { key: 'elapsed', label: 'Elapsed', ...seconds('elapsed_seconds') },
-      { key: 'reopens', label: 'Reopens', num: true, value: (row) => row.reopens, cell: (row) => (row.reopens === null || row.reopens === undefined ? naNode('history incomplete', notes) : fmtInt(row.reopens)) },
-      { key: 'qa', label: 'QA-detected', value: (row) => (row.qa_detected === null || row.qa_detected === undefined ? null : row.qa_detected ? 'yes' : 'no'), cell: (row) => (row.qa_detected === null || row.qa_detected === undefined ? naNode('field not known', notes) : row.qa_detected ? 'yes' : 'no') },
-      { key: 'modules', label: 'Modules', value: (row) => (row.modules || []).join(', '), cell: (row) => (row.modules || []).join(', ') || '—' },
-    ],
-  });
-  const more = rows.length < total
-    ? h('button', { type: 'button', class: 'btn small', data: { fk: 'bugs-all' }, on: { click: () => navigate({ all: true }, { replace: true }) } }, `Show all ${fmtInt(total)}`)
-    : null;
-  return card(`Bugs · ${label}`, {
-    id: 'bug-list', tags: [h('span', { class: 'muted' }, `${fmtInt(rows.length)} of ${fmtInt(total)}, newest first`), kindTag('as of', 'cutoff')], controls: [more, close],
-  }, table, notes.render());
+  // A click on the backdrop lands on the dialog element itself (the frame fills the dialog box).
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
+
+  const closeBtn = h('button', {
+    type: 'button', class: 'btn sheet-close', autofocus: true, title: 'Close (Esc)', data: { fk: 'bugs-close' }, on: { click: close },
+  }, h('span', { 'aria-hidden': 'true' }, '✕ '), 'Close');
+  const title = h('h2', { id: 'bug-list-h' }, `Bugs · ${label}`);
+
+  let sub = null;
+  let more = null;
+  let body;
+  if (data.bugsErr) {
+    body = errorBox(data.bugsErr);
+  } else {
+    const { rows, total } = data.bugs;
+    const notes = new Notes();
+    const seconds = (key) => ({
+      num: true, value: (row) => row[key],
+      cell: (row) => (row[key] === null || row[key] === undefined ? naNode(row.incomplete_reason || 'duration not available', notes) : fmtDuration(row[key])),
+    });
+    const table = buildTable({
+      id: 'bugs', label: `Bugs of ${label}`, rows, rowKey: (row) => row.key, empty: 'No bug in this set.',
+      columns: [
+        { key: 'key', label: 'Bug', head: true, value: (row) => row.key, cell: (row) => externalLink(row.url, row.key) },
+        { key: 'state', label: 'State', value: (row) => row.state, cell: (row) => lower(row.state) },
+        { key: 'status', label: 'Status', value: (row) => row.status, cell: (row) => row.status },
+        { key: 'priority', label: 'Priority', value: (row) => row.priority, cell: (row) => row.priority || '—' },
+        { key: 'created', label: 'Created', unit: 'UTC', value: (row) => row.created, cell: (row) => fmtDate(row.created) },
+        { key: 'resolved', label: 'Resolved', unit: 'UTC', value: (row) => row.resolved_at || null, cell: (row) => (row.resolved_at ? fmtDate(row.resolved_at) : '—') },
+        { key: 'eligible', label: 'Eligibility', value: (row) => (row.eligible ? 'eligible' : `excluded ${row.exclusion || ''}`), cell: (row) => (row.eligible ? 'eligible' : `excluded · ${row.exclusion || 'no reason recorded'}`) },
+        { key: 'complete', label: 'Duration data', value: (row) => (row.complete ? 'complete' : `incomplete ${row.incomplete_reason || ''}`), cell: (row) => (row.complete ? 'complete' : `incomplete · ${row.incomplete_reason || 'no reason recorded'}`) },
+        { key: 'running', label: 'Running time', ...seconds('running_seconds') },
+        { key: 'elapsed', label: 'Elapsed', ...seconds('elapsed_seconds') },
+        { key: 'reopens', label: 'Reopens', num: true, value: (row) => row.reopens, cell: (row) => (row.reopens === null || row.reopens === undefined ? naNode('history incomplete', notes) : fmtInt(row.reopens)) },
+        { key: 'qa', label: 'QA-detected', value: (row) => (row.qa_detected === null || row.qa_detected === undefined ? null : row.qa_detected ? 'yes' : 'no'), cell: (row) => (row.qa_detected === null || row.qa_detected === undefined ? naNode('field not known', notes) : row.qa_detected ? 'yes' : 'no') },
+        { key: 'modules', label: 'Modules', value: (row) => (row.modules || []).join(', '), cell: (row) => (row.modules || []).join(', ') || '—' },
+      ],
+    });
+    sub = h('p', { class: 'sheet-sub' }, `${fmtInt(rows.length)} of ${fmtInt(total)}, newest first`, ' ', kindTag('as of', 'cutoff'));
+    more = rows.length < total
+      ? h('button', { type: 'button', class: 'btn small', data: { fk: 'bugs-all' }, on: { click: () => navigate({ all: true }, { replace: true }) } }, `Show all ${fmtInt(total)}`)
+      : null;
+    body = [table, notes.render()];
+  }
+  dialog.append(h('div', { class: 'sheet-frame' },
+    h('header', { class: 'sheet-head' }, h('div', { class: 'sheet-title' }, title, sub), h('div', { class: 'sheet-controls' }, more, closeBtn)),
+    h('div', { class: 'sheet-body' }, body)));
+  return dialog;
 }
 
 function qaTable(view) {

@@ -571,7 +571,7 @@ function nextSort(column, state) {
  *
  * opt.id        short table id (sort state lives in the address as sort=<id>.<column>.<a|d>)
  * opt.label     accessible name
- * opt.columns   [{key, label, unit, num, head, group, title, value(row), cell(row), sortable}]
+ * opt.columns   [{key, label, unit, num, head, group, title, help: {text, href}, value(row), cell(row), sortable}]
  * opt.rows      body rows (sortable) — or opt.groups: [{label, rows}] for grouped bodies
  * opt.top       rows pinned above the sortable rows; opt.foot: rows pinned in the footer (totals)
  * opt.rowKey    (row) => stable key; opt.rowClass: (row) => class
@@ -594,15 +594,19 @@ export function buildTable(opt) {
   const headCells = columns.map((c) => {
     const label = [c.label, c.unit ? h('span', { class: 'unit' }, c.unit) : null];
     const cls = `${c.num ? 'num' : ''}${c.cls ? ` ${c.cls}` : ''}`.trim() || null;
+    // A column with c.help gets a "?" with its explanation; the explanation replaces the plain title.
+    const help = c.help ? helpTip(c.help, c.label) : null;
+    const title = help ? null : c.title;
     if (!c.value || c.sortable === false || opt.sortable === false) {
-      return h('th', { scope: 'col', class: cls, title: c.title, data: { col: c.key } }, label);
+      return h('th', { scope: 'col', class: cls, title, data: { col: c.key } }, help ? h('span', { class: 'th-help' }, h('span', null, label), help) : label);
     }
     const dir = sortColumn && sortColumn.key === c.key ? sortState.dir : 'none';
     const mark = dir === 'ascending' ? '▲' : dir === 'descending' ? '▼' : '↕';
-    return h('th', { scope: 'col', class: cls, 'aria-sort': dir, title: c.title, data: { col: c.key } },
-      h('button', { type: 'button', class: 'sort', data: { fk: `sort-${opt.id}-${c.key}` }, on: { click: () => setSort(c) } },
-        h('span', { class: 'sort-label' }, label),
-        h('span', { class: `sort-mark${dir === 'none' ? ' idle' : ''}`, 'aria-hidden': 'true' }, mark)));
+    const sort = h('button', { type: 'button', class: 'sort', data: { fk: `sort-${opt.id}-${c.key}` }, on: { click: () => setSort(c) } },
+      h('span', { class: 'sort-label' }, label),
+      h('span', { class: `sort-mark${dir === 'none' ? ' idle' : ''}`, 'aria-hidden': 'true' }, mark));
+    return h('th', { scope: 'col', class: cls, 'aria-sort': dir, title, data: { col: c.key } },
+      help ? h('span', { class: 'th-help' }, sort, help) : sort);
   });
 
   const thead = h('thead');
@@ -667,13 +671,13 @@ export function buildTable(opt) {
 }
 
 /**
- * Scrollable table regions become keyboard-focusable only while they actually overflow, and each region
+ * Scrollable table regions (sideways, or downwards for long tables) become keyboard-focusable only while they actually overflow, and each region
  * publishes its visible width (--wrap-w) for the detail boxes inside it.
  */
 export function markScrollRegions(root) {
   for (const wrap of root.querySelectorAll('.table-wrap')) {
     wrap.style.setProperty('--wrap-w', `${wrap.clientWidth}px`);
-    if (wrap.scrollWidth > wrap.clientWidth + 1) wrap.setAttribute('tabindex', '0');
+    if (wrap.scrollWidth > wrap.clientWidth + 1 || wrap.scrollHeight > wrap.clientHeight + 1) wrap.setAttribute('tabindex', '0');
     else wrap.removeAttribute('tabindex');
   }
 }
@@ -694,3 +698,147 @@ export function card(title, opts = {}, ...body) {
       opts.controls ? h('div', { class: 'card-controls' }, opts.controls) : null),
     ...body);
 }
+
+// ---------------------------------------------------------------- "?" explanations of measures
+
+let helpEl = null;
+let helpOwner = null;
+let helpPinned = false;
+let helpTimer = 0;
+
+function helpElement() {
+  if (!helpEl) {
+    helpEl = h('div', { class: 'helptip', id: 'helptip', role: 'tooltip', hidden: true });
+    helpEl.addEventListener('pointerenter', () => window.clearTimeout(helpTimer));
+    helpEl.addEventListener('pointerleave', () => { if (!helpPinned) scheduleHideHelp(); });
+    helpEl.addEventListener('focusout', (e) => {
+      if (!helpEl.contains(e.relatedTarget) && e.relatedTarget !== helpOwner) hideHelp();
+    });
+  }
+  return helpEl;
+}
+
+export function hideHelp() {
+  window.clearTimeout(helpTimer);
+  if (helpOwner) helpOwner.setAttribute('aria-expanded', 'false');
+  if (helpEl) helpEl.hidden = true;
+  helpOwner = null;
+  helpPinned = false;
+}
+
+function scheduleHideHelp() {
+  window.clearTimeout(helpTimer);
+  helpTimer = window.setTimeout(hideHelp, 180);
+}
+
+function placeHelp(button) {
+  const tip = helpEl;
+  const r = button.getBoundingClientRect();
+  const t = tip.getBoundingClientRect();
+  const margin = 8;
+  let left = r.left + r.width / 2 - t.width / 2;
+  left = Math.max(margin, Math.min(left, window.innerWidth - t.width - margin));
+  let top = r.bottom + 6;
+  if (top + t.height > window.innerHeight - margin) top = Math.max(margin, r.top - t.height - 6);
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function showHelp(button, help, pinned) {
+  window.clearTimeout(helpTimer);
+  const tip = helpElement();
+  if (helpOwner !== button) {
+    if (helpOwner) helpOwner.setAttribute('aria-expanded', 'false');
+    tip.replaceChildren(h('p', null, help.text),
+      help.href ? h('a', { class: 'helptip-more', href: help.href, target: '_blank', rel: 'noopener' }, 'Learn more in Methodology', h('span', { 'aria-hidden': 'true' }, ' →')) : null);
+    // Next to its button in the DOM, so Tab moves from the "?" into the link; fixed position escapes scroll boxes.
+    button.after(tip);
+    helpOwner = button;
+  }
+  helpPinned = helpPinned || pinned;
+  button.setAttribute('aria-expanded', 'true');
+  tip.hidden = false;
+  placeHelp(button);
+}
+
+/**
+ * A small "?" button for a measure: hover or focus shows a short explanation with a link to its
+ * definition on the methodology page; a click or tap keeps it open; Escape or a click elsewhere closes it.
+ * help: {text, href}; name: the measure's name (for the accessible label).
+ */
+export function helpTip(help, name) {
+  if (!help) return null;
+  const button = h('button', {
+    type: 'button', class: 'help', 'aria-label': `About ${name || 'this measure'}`, 'aria-expanded': 'false', 'aria-controls': 'helptip',
+    on: {
+      pointerenter: (e) => { if (e.pointerType === 'mouse') showHelp(button, help, false); },
+      pointerleave: (e) => { if (e.pointerType === 'mouse' && !helpPinned) scheduleHideHelp(); },
+      focus: () => showHelp(button, help, false),
+      blur: (e) => { if (!helpPinned && !(helpEl && helpEl.contains(e.relatedTarget))) scheduleHideHelp(); },
+      click: (e) => {
+        e.preventDefault();
+        e.stopPropagation(); // not a sort button press or a row selection
+        if (helpOwner === button && helpPinned) hideHelp();
+        else showHelp(button, help, true);
+      },
+    },
+  }, '?');
+  return button;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !helpOwner) return;
+  const owner = helpOwner;
+  const inside = helpEl && helpEl.contains(document.activeElement);
+  hideHelp();
+  // Only the explanation closes: not the dialog or menu around it.
+  e.preventDefault();
+  e.stopPropagation();
+  if (inside) owner.focus({ preventScroll: true });
+}, true);
+document.addEventListener('pointerdown', (e) => {
+  if (helpOwner && !helpOwner.contains(e.target) && !(helpEl && helpEl.contains(e.target))) hideHelp();
+});
+// Scrolling keeps an explanation next to its "?" while the "?" is in view.
+window.addEventListener('scroll', (e) => {
+  if (!helpOwner) return;
+  if (helpEl && helpEl.contains(e.target)) return;
+  const r = helpOwner.getBoundingClientRect();
+  if (helpOwner.isConnected && r.bottom > 0 && r.top < window.innerHeight) placeHelp(helpOwner);
+  else hideHelp();
+}, { passive: true, capture: true });
+window.addEventListener('resize', () => { if (helpOwner) hideHelp(); });
+
+// ---------------------------------------------------------------- table heads that stay in view
+
+let pinFrame = 0;
+
+/**
+ * Keeps the column names of long tables in view while the page scrolls: a table whose top has gone under the
+ * page header gets its head moved down (translateY) to sit just below that header, never past its last row.
+ * Tables in a modal sheet scroll inside their own frame and use CSS sticky instead; tables nested in a
+ * detail row are left alone (their outer table's head is the one in view).
+ */
+export function pinTableHeads() {
+  pinFrame = 0;
+  const header = document.querySelector('.site-header');
+  const top = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+  for (const head of document.querySelectorAll('main table.data > thead')) {
+    const table = head.parentElement;
+    if (table.closest('dialog') || table.parentElement.closest('table')) continue;
+    const t = table.getBoundingClientRect();
+    const room = t.height - head.offsetHeight;
+    // One pixel under the page header, so no sliver of the rows shows between the two.
+    const shift = Math.max(0, Math.min(Math.floor(top - t.top) - 1, room));
+    const value = shift >= 1 ? `translateY(${Math.round(shift)}px)` : '';
+    if (head.style.transform !== value) head.style.transform = value;
+  }
+}
+
+export function schedulePinTableHeads() {
+  if (!pinFrame) pinFrame = window.requestAnimationFrame(pinTableHeads);
+}
+
+window.addEventListener('scroll', schedulePinTableHeads, { passive: true });
+window.addEventListener('resize', schedulePinTableHeads);
+document.addEventListener('toggle', schedulePinTableHeads, true); // a details element opened or closed above a table

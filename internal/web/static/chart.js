@@ -62,7 +62,7 @@ function scaleFor(lo, hi, kind) {
       if (abs >= 1e3) return `${sign}${round(abs / 1e3)}K`;
       return `${sign}${abs}`;
     }
-    const text = Math.abs(v).toFixed(digits);
+    const text = Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
     return v < 0 ? `−${text}` : text;
   };
   return { ticks: ticks.map((v) => v * unit), lo: a * unit, hi: b * unit, labels: ticks.map(label) };
@@ -85,6 +85,9 @@ function columnPath(x, w, yBase, yTip) {
  * cfg.selected  'YYYY-MM' or ''
  * cfg.onSelect  (month) => void — makes months selectable (press again to clear)
  * cfg.label     accessible name of the chart
+ * cfg.axis      'calendar': month labels at calendar-aligned steps (every 1, 2, 3 or 6 months, then every 1, 2, 3,
+ *               5 or 10 years) chosen from the column width, so long ranges never overlap; default: every k-th
+ *               month counted from the latest one
  */
 export function columnChart(host, cfg) {
   const id = nextId('chart');
@@ -92,6 +95,7 @@ export function columnChart(host, cfg) {
   const months = cfg.months;
   const n = months.length;
   const hasPartial = months.some((m) => m.partial);
+  const calendar = cfg.axis === 'calendar';
 
   const plot = h('div', { class: 'chart-plot' });
   const hits = h('div', {
@@ -245,7 +249,8 @@ export function columnChart(host, cfg) {
           return;
         }
         if (isNA(num)) {
-          if (single) root.append(svg('text', { x: cx, y: y0 - 5, class: 'na-mark', 'text-anchor': 'middle' }, band >= 26 ? 'N/A' : '–'));
+          // On a calendar axis with very thin columns (years of months) the N/A marks would only add noise.
+          if (single && !(calendar && band < 8)) root.append(svg('text', { x: cx, y: y0 - 5, class: 'na-mark', 'text-anchor': 'middle' }, band >= 26 ? 'N/A' : '–'));
           return;
         }
         if (num.v === 0) return;
@@ -276,6 +281,12 @@ export function columnChart(host, cfg) {
       }
     }
 
+    if (calendar) {
+      calendarAxis(root, months, mL, band, height - mB);
+      finishDraw();
+      return;
+    }
+
     // Month axis: every k-th label counted from the latest month, the year under the first label of each year.
     const every = Math.max(1, Math.ceil(34 / band));
     let lastYear = '';
@@ -296,14 +307,18 @@ export function columnChart(host, cfg) {
       if (shown) lastYear = year;
     });
 
-    plot.replaceChildren(root);
-    plot.style.height = `${height}px`;
-    targets.forEach((el, i) => {
-      el.style.left = `${round(mL + band * i)}px`;
-      el.style.width = `${round(band)}px`;
-      el.style.top = `${mT - 8}px`;
-      el.style.height = `${plotH + 8 + mB}px`;
-    });
+    finishDraw();
+
+    function finishDraw() {
+      plot.replaceChildren(root);
+      plot.style.height = `${height}px`;
+      targets.forEach((el, i) => {
+        el.style.left = `${round(mL + band * i)}px`;
+        el.style.width = `${round(band)}px`;
+        el.style.top = `${mT - 8}px`;
+        el.style.height = `${plotH + 8 + mB}px`;
+      });
+    }
   }
 
   let frame = 0;
@@ -323,6 +338,35 @@ export function columnChart(host, cfg) {
   };
   charts.add(chart);
   return chart;
+}
+
+// Calendar-aligned label steps in months: the smallest one whose labels fit is used.
+const CALENDAR_STEPS = [1, 2, 3, 6, 12, 24, 36, 60, 120];
+
+/** Month labels for a calendar axis; every column stays drawn, only the labels thin out. */
+function calendarAxis(root, months, mL, band, axisY) {
+  const step = CALENDAR_STEPS.find((s) => s * band >= (s < 12 ? 34 : 40)) || 120;
+  let yearShown = '';
+  months.forEach((m, i) => {
+    const year = Number(m.month.slice(0, 4));
+    const mon = Number(m.month.slice(5, 7)) - 1;
+    if (step < 12) {
+      if (mon % step !== 0) return;
+      const cx = mL + band * (i + 0.5);
+      root.append(svg('text', { x: cx, y: axisY + 19, class: 'tick month', 'text-anchor': 'middle' }, monthAbbr(m.month)));
+      // The year under January and under the first label of the range.
+      if (mon === 0 || !yearShown) {
+        root.append(svg('text', { x: cx, y: axisY + 33, class: 'tick year', 'text-anchor': 'middle' }, String(year)));
+        yearShown = String(year);
+      }
+      return;
+    }
+    // Whole years: the label starts at the January boundary, with a short tick on the axis.
+    if (mon !== 0 || year % (step / 12) !== 0) return;
+    const x = round(mL + band * i) + 0.5;
+    root.append(svg('line', { x1: x, x2: x, y1: axisY, y2: axisY + 5, class: 'baseline' }));
+    root.append(svg('text', { x: x + 3, y: axisY + 19, class: 'tick year', 'text-anchor': 'start' }, String(year)));
+  });
 }
 
 function kindDefaultMax(kind) {

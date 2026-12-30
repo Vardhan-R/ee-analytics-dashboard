@@ -1,5 +1,6 @@
-/* Light / dark switch (theme.js): a compact slider, sun on the left (light), moon on the right (dark).
-   Uses the page's own variables, with fallbacks for the minimal view. */
+/* Widgets shared by every page (detailed view, minimal view, methodology): the light / dark switch (theme.js), a
+   compact slider with the sun on the left (light) and the moon on the right (dark); the header links; the "?"
+   explanations of measures. Uses the page's own variables, with fallbacks for the minimal view. */
 
 .theme-slot {
   display: inline-flex;
@@ -79,6 +80,143 @@
 
 @media print {
   .theme-toggle {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- shared by every page: header links */
+
+/* Minimal | Detailed switch and the Methodology link, in the header of every page. */
+.page-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.view-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.view-switch a {
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.view-switch a:hover {
+  color: var(--ink);
+  background: var(--surface-2, var(--line));
+}
+
+.view-switch a[aria-current="page"] {
+  color: var(--surface, var(--page));
+  background: var(--ink);
+  font-weight: 600;
+}
+
+.method-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.method-link:hover {
+  text-decoration: underline;
+}
+
+.method-link[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.view-switch a:focus-visible,
+.method-link:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------- shared: "?" explanations of measures */
+
+.help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0 0 0 5px;
+  padding: 0;
+  border: 1px solid var(--line-strong, var(--ink-2));
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3, var(--ink-2));
+  font: 700 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: 0.1em;
+  cursor: help;
+}
+
+.help:hover,
+.help[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.help:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 1px;
+}
+
+.helptip {
+  position: fixed;
+  z-index: 120;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 9px 11px 8px;
+  background: var(--surface, var(--page));
+  color: var(--ink);
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 8px;
+  box-shadow: var(--shadow, 0 8px 28px rgba(0, 0, 0, 0.16));
+  font: 400 12.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
+
+.helptip p {
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+
+.helptip-more {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.helptip-more:hover,
+.helptip-more:focus-visible {
+  text-decoration: underline;
+}
+
+@media print {
+  .help,
+  .helptip {
     display: none;
   }
 }

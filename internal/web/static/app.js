@@ -4,7 +4,7 @@
 
 import {
   h, api, getState, setRouteHandler, navigate, hrefFor, filterParams, errorBox, fmtMonth, fmtDateTime, fmtInt,
-  markScrollRegions, hideTip, isShown,
+  markScrollRegions, hideTip, isShown, pinTableHeads,
 } from './lib.js';
 import { disposeCharts } from './chart.js';
 import { orgView } from './view-org.js';
@@ -30,6 +30,7 @@ const els = {
   filterbar: document.getElementById('filterbar'),
   runInfo: document.getElementById('run-info'),
   skip: document.getElementById('skip-link'),
+  toMinimal: document.getElementById('to-minimal'),
 };
 
 const narrowQuery = window.matchMedia('(max-width: 900px)');
@@ -164,6 +165,12 @@ function updateChrome(st, treeNodes) {
   }));
   chrome.scope.classList.toggle('is-inactive', !def.usesScope);
 
+  // The minimal view opens on the same person or team.
+  const q = new URLSearchParams();
+  if (st.node && st.node !== rootId) q.set('node', String(st.node));
+  if (st.mode === 'self') q.set('mode', 'self');
+  els.toMinimal.setAttribute('href', `/${q.toString() ? `#${q}` : ''}`);
+
   const hasReports = Boolean(selected && selected.descendants > 0);
   // Own work is an individual view: it needs the people role.
   chrome.mode.hidden = st.view !== 'org' || !hasReports || (RANK[meta.role] || 0) < RANK.people;
@@ -218,13 +225,31 @@ function captureUi() {
   for (const d of els.main.querySelectorAll('details[data-dk]')) if (d.open) saved.open.push(d.dataset.dk);
   const scroller = document.getElementById('tree-scroll');
   if (scroller) saved.treeScroll = scroller.scrollTop;
+  // Scroll positions inside table frames and other scroll boxes (data-sk), by a stable key.
+  saved.scroll = new Map();
+  for (const box of els.main.querySelectorAll('.table-wrap, [data-sk]')) {
+    const key = scrollKey(box);
+    if (key && (box.scrollTop || box.scrollLeft)) saved.scroll.set(key, [box.scrollTop, box.scrollLeft]);
+  }
   return saved;
+}
+
+function scrollKey(box) {
+  if (box.dataset.sk) return `sk:${box.dataset.sk}`;
+  const table = box.querySelector(':scope > table[id]');
+  return table ? `table:${table.id}` : '';
 }
 
 function restoreUi(saved, moved) {
   for (const d of els.main.querySelectorAll('details[data-dk]')) if (saved.open.includes(d.dataset.dk)) d.open = true;
   const scroller = document.getElementById('tree-scroll');
   if (scroller && saved.treeScroll) scroller.scrollTop = saved.treeScroll;
+  if (!moved && saved.scroll && saved.scroll.size) {
+    for (const box of els.main.querySelectorAll('.table-wrap, [data-sk]')) {
+      const pos = saved.scroll.get(scrollKey(box));
+      if (pos) [box.scrollTop, box.scrollLeft] = pos;
+    }
+  }
   if (!saved.inMain) return;
   let target = saved.fk ? els.main.querySelector(`[data-fk="${CSS.escape(saved.fk)}"]`) : null;
   if (target && !isShown(target)) target = null;
@@ -277,6 +302,8 @@ function finish(st, treeNodes, content, saved) {
   const moved = lastRendered.view !== st.view || lastRendered.node !== st.node;
   updateChrome(st, treeNodes);
   els.main.replaceChildren(content);
+  // Modal sheets of the view (the bug list of an initiative) open once they are in the document.
+  for (const d of els.main.querySelectorAll('dialog[data-modal]')) if (!d.open) d.showModal();
   els.main.dataset.view = st.view;
   els.main.dataset.route = window.location.hash; // what is on screen (the browser test waits for this)
   els.main.removeAttribute('aria-busy');
@@ -285,6 +312,7 @@ function finish(st, treeNodes, content, saved) {
   restoreUi(saved, moved);
   lastRendered = { view: st.view, node: st.node };
   markScrollRegions(els.main);
+  pinTableHeads();
 }
 
 // ---------------------------------------------------------------- start

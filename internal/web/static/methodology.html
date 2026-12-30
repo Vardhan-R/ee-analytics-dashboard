@@ -14,11 +14,12 @@
 <header class="site-header">
   <div class="topbar">
     <a class="brand" href="/">Engineering activity analytics</a>
-    <nav class="primary" aria-label="Primary">
-      <ul class="nav-links doc-links">
-        <li><a href="/">Dashboard</a></li>
-        <li><a href="/methodology" aria-current="page">Methodology</a></li>
-      </ul>
+    <nav class="primary page-links" aria-label="Dashboard views and methodology">
+      <span class="view-switch">
+        <a href="/">Minimal</a>
+        <a href="/classic">Detailed</a>
+      </span>
+      <a class="method-link" href="/methodology" aria-current="page">Methodology</a>
     </nav>
     <span class="theme-slot" data-theme-slot></span>
   </div>
@@ -58,17 +59,17 @@
 <table>
   <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
   <tbody>
-  <tr><th scope="row">Commits</th><td>Human, non-merge commits reachable from the contribution branch, once per repository and commit; direct pushes included.</td><td>commits · none</td><td>Merge commits and bot accounts are excluded. Commit volume is independent of the LOC filters.</td></tr>
-  <tr><th scope="row">People committing</th><td>Distinct people with at least one such commit.</td><td>people · none</td><td>Only identities verified against the directory are people of the organisation.</td></tr>
-  <tr><th scope="row">Commits per active person</th><td>Commits divided by active person-months.</td><td>commits · active person-months</td><td>A person-month is one person with a commit in one month; a person active in two months counts twice.</td></tr>
-  <tr><th scope="row">LOC added, removed, net</th><td>Filtered text lines of measured commits; net = added − removed, negative values kept.</td><td>lines · sample = commits with line statistics</td><td>Excludes binary, lockfile, minified, generated and vendored files and whole commits above 50,000 changed lines. See <a href="#loc-rules">LOC rules</a>.</td></tr>
-  <tr><th scope="row">LOC per active person-month</th><td>LOC added, removed or net divided by active person-months.</td><td>lines · active person-months</td><td>With partial line statistics the numerator covers measured commits only. N/A when no commit of the selection is measured.</td></tr>
+  <tr id="m-commits"><th scope="row">Commits</th><td>Human, non-merge commits reachable from the contribution branch, once per repository and commit; direct pushes included.</td><td>commits · none</td><td>Merge commits and bot accounts are excluded. Commit volume is independent of the LOC filters.</td></tr>
+  <tr id="m-commit-people"><th scope="row">People committing</th><td>Distinct people with at least one such commit.</td><td>people · none</td><td>Only identities verified against the directory are people of the organisation.</td></tr>
+  <tr id="m-commits-per-pm"><th scope="row">Commits per active person</th><td>Commits divided by active person-months.</td><td>commits · active person-months</td><td>A person-month is one person with a commit in one month; a person active in two months counts twice.</td></tr>
+  <tr id="m-loc"><th scope="row">LOC added, removed, net</th><td>Filtered text lines of measured commits; net = added − removed, negative values kept.</td><td>lines · sample = commits with line statistics</td><td>Excludes binary, lockfile, minified, generated and vendored files and whole commits above 50,000 changed lines. See <a href="#loc-rules">LOC rules</a>.</td></tr>
+  <tr id="m-loc-per-pm"><th scope="row">LOC per active person-month</th><td>LOC added, removed or net divided by active person-months.</td><td>lines · active person-months</td><td>With partial line statistics the numerator covers measured commits only. N/A when no commit of the selection is measured.</td></tr>
   <tr><th scope="row">LOC coverage and concentration</th><td>Measured commits as a share of commits; each repository’s share of the selection’s changed lines.</td><td>% · commits; changed lines</td><td>Oversize and unmeasured commits are counted as commits, not as lines.</td></tr>
-  <tr><th scope="row">PRs authored</th><td>Pull requests opened, any target branch and status.</td><td>PRs · none · opening month</td><td>Includes PRs later abandoned.</td></tr>
-  <tr><th scope="row">PRs completed</th><td>Pull requests completed, any target branch.</td><td>PRs · none · completion month</td><td>Not the same as merged; never add the two.</td></tr>
-  <tr><th scope="row">PRs merged into the contribution branch</th><td>Completed PRs that target the contribution branch effective at completion and whose merge commit is verified on it.</td><td>PRs · none · completion month</td><td>Completion time stands in for integration time. Unverifiable merges are not counted.</td></tr>
+  <tr id="m-prs-authored"><th scope="row">PRs authored</th><td>Pull requests opened, any target branch and status.</td><td>PRs · none · opening month</td><td>Includes PRs later abandoned.</td></tr>
+  <tr id="m-prs-completed"><th scope="row">PRs completed</th><td>Pull requests completed, any target branch.</td><td>PRs · none · completion month</td><td>Not the same as merged; never add the two.</td></tr>
+  <tr id="m-prs-merged"><th scope="row">PRs merged into the contribution branch</th><td>Completed PRs that target the contribution branch effective at completion and whose merge commit is verified on it.</td><td>PRs · none · completion month</td><td>Completion time stands in for integration time. Unverifiable merges are not counted.</td></tr>
   <tr><th scope="row">PRs completed per active person</th><td>PRs completed divided by people who committed or reviewed.</td><td>PRs · active people</td><td>People who only opened PRs are not in the denominator.</td></tr>
-  <tr><th scope="row">Median PR cycle time</th><td>Median time from creation to completion over the completed PRs of the selection.</td><td>duration · completed PRs</td><td>Calendar time, including waiting, weekends and holidays.</td></tr>
+  <tr id="m-cycle"><th scope="row">Median PR cycle time</th><td>Median time from creation to completion over the completed PRs of the selection.</td><td>duration · completed PRs</td><td>Calendar time, including waiting, weekends and holidays.</td></tr>
   </tbody>
 </table>
 </div>
@@ -81,12 +82,12 @@
 <table>
   <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
   <tbody>
-  <tr><th scope="row">Review participations (PRs reviewed)</th><td>Distinct reviewer–PR pairs with a comment or a vote by a person other than the PR creator.</td><td>reviewer–PR pairs · none</td><td>A PR reviewed by three people counts three times in a group total.</td></tr>
-  <tr><th scope="row">Approvals given</th><td>Reviewer–PR pairs with an approving vote (“approved” or “approved with suggestions”).</td><td>PRs approved · none</td><td>Where vote events are not retrievable, the reviewer’s standing vote is used.</td></tr>
-  <tr><th scope="row">Review comments written</th><td>Comments written by reviewers, replies included.</td><td>comments · none</td><td>Bots, system messages, the creator’s own comments and edits are not counted. Substance is not judged.</td></tr>
+  <tr id="m-participations"><th scope="row">Review participations (PRs reviewed)</th><td>Distinct reviewer–PR pairs with a comment or a vote by a person other than the PR creator.</td><td>reviewer–PR pairs · none</td><td>A PR reviewed by three people counts three times in a group total.</td></tr>
+  <tr id="m-approvals"><th scope="row">Approvals given</th><td>Reviewer–PR pairs with an approving vote (“approved” or “approved with suggestions”).</td><td>PRs approved · none</td><td>Where vote events are not retrievable, the reviewer’s standing vote is used.</td></tr>
+  <tr id="m-comments"><th scope="row">Review comments written</th><td>Comments written by reviewers, replies included.</td><td>comments · none</td><td>Bots, system messages, the creator’s own comments and edits are not counted. Substance is not judged.</td></tr>
   <tr><th scope="row">Per active person</th><td>Participations, approvals or comments divided by people who committed or reviewed.</td><td>per person · active people</td><td>Review-only people are in the denominator.</td></tr>
-  <tr><th scope="row">Revisions per reviewed PR</th><td>Pushed revisions that received a comment or a vote from someone other than the creator, per reviewed completed PR.</td><td>revisions · reviewed completed PRs · completion month</td><td>Unreviewed PRs are excluded; PRs with incomplete feedback history are left out and reported.</td></tr>
-  <tr><th scope="row">One-revision share</th><td>Reviewed completed PRs with exactly one reviewed revision.</td><td>% · reviewed completed PRs</td><td>Same exclusions as above.</td></tr>
+  <tr id="m-revisions"><th scope="row">Revisions per reviewed PR</th><td>Pushed revisions that received a comment or a vote from someone other than the creator, per reviewed completed PR.</td><td>revisions · reviewed completed PRs · completion month</td><td>Unreviewed PRs are excluded; PRs with incomplete feedback history are left out and reported.</td></tr>
+  <tr id="m-one-revision"><th scope="row">One-revision share</th><td>Reviewed completed PRs with exactly one reviewed revision.</td><td>% · reviewed completed PRs</td><td>Same exclusions as above.</td></tr>
   <tr><th scope="row">Average review iterations</th><td>See <a href="#pr-contributions">PR contributions</a>.</td><td>rounds · qualifying PRs with known history</td><td>Comment-only definition.</td></tr>
   </tbody>
 </table>
@@ -181,13 +182,13 @@
 <table>
   <thead><tr><th scope="col">Measure</th><th scope="col">Definition</th><th scope="col">Unit · denominator</th><th scope="col">Main caveat</th></tr></thead>
   <tbody>
-  <tr><th scope="row">Raw, eligible, excluded, incomplete</th><td>All bugs; bugs not closed as duplicate, cancelled, won’t fix, not a bug or a local equivalent; bugs so closed; eligible bugs whose duration cannot be trusted.</td><td>bugs · none · as of cutoff</td><td>Durations are incomplete until the project’s status mapping is approved by an operator, and for bugs with a status or resolution first seen after that approval.</td></tr>
-  <tr><th scope="row">Average resolved time in running states</th><td>Time from creation in statuses where the development side is working, summed across reopenings, for bugs resolved in the period.</td><td>duration · eligible resolved bugs with complete history</td><td>Pauses in statuses such as QA review or ready for deployment; calendar time otherwise.</td></tr>
-  <tr><th scope="row">Average ongoing time in running states</th><td>The same timer, accrued to the cutoff, for bugs still open.</td><td>duration · eligible open bugs with complete history</td><td>As of the cutoff, whatever period is selected.</td></tr>
-  <tr><th scope="row">Median resolution time (elapsed)</th><td>Median time from creation to effective resolution for bugs resolved in the period.</td><td>duration · eligible resolutions with complete history</td><td>Elapsed time includes paused statuses. Bugs whose history cannot be trusted are left out.</td></tr>
-  <tr><th scope="row">Raised, resolved, open at cutoff</th><td>Eligible bugs created in the month; effectively resolved in the month; unresolved at the cutoff including older bugs.</td><td>bugs · none</td><td>A reopened bug is one bug and returns to open.</td></tr>
-  <tr><th scope="row">Reopened</th><td>Bugs that left a resolved status at least once.</td><td>bugs · eligible bugs with complete history</td><td>Unknown histories are outside the denominator.</td></tr>
-  <tr><th scope="row">Found by automation</th><td>Bugs carrying the configured QA-detection label.</td><td>bugs · eligible bugs with known labels</td><td>A labelling proxy.</td></tr>
+  <tr id="m-bug-sets"><th scope="row">Raw, eligible, excluded, incomplete</th><td>All bugs; bugs not closed as duplicate, cancelled, won’t fix, not a bug or a local equivalent; bugs so closed; eligible bugs whose duration cannot be trusted.</td><td>bugs · none · as of cutoff</td><td>Durations are incomplete until the project’s status mapping is approved by an operator, and for bugs with a status or resolution first seen after that approval.</td></tr>
+  <tr id="m-bug-running"><th scope="row">Average resolved time in running states</th><td>Time from creation in statuses where the development side is working, summed across reopenings, for bugs resolved in the period.</td><td>duration · eligible resolved bugs with complete history</td><td>Pauses in statuses such as QA review or ready for deployment; calendar time otherwise.</td></tr>
+  <tr id="m-bug-ongoing"><th scope="row">Average ongoing time in running states</th><td>The same timer, accrued to the cutoff, for bugs still open.</td><td>duration · eligible open bugs with complete history</td><td>As of the cutoff, whatever period is selected.</td></tr>
+  <tr id="m-bug-elapsed"><th scope="row">Median resolution time (elapsed)</th><td>Median time from creation to effective resolution for bugs resolved in the period.</td><td>duration · eligible resolutions with complete history</td><td>Elapsed time includes paused statuses. Bugs whose history cannot be trusted are left out.</td></tr>
+  <tr id="m-bug-flow"><th scope="row">Raised, resolved, open at cutoff</th><td>Eligible bugs created in the month; effectively resolved in the month; unresolved at the cutoff including older bugs.</td><td>bugs · none</td><td>A reopened bug is one bug and returns to open.</td></tr>
+  <tr id="m-bug-reopened"><th scope="row">Reopened</th><td>Bugs that left a resolved status at least once.</td><td>bugs · eligible bugs with complete history</td><td>Unknown histories are outside the denominator.</td></tr>
+  <tr id="m-bug-qa"><th scope="row">Found by automation</th><td>Bugs carrying the configured QA-detection label.</td><td>bugs · eligible bugs with known labels</td><td>A labelling proxy.</td></tr>
   </tbody>
 </table>
 </div>

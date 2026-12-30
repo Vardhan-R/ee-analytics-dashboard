@@ -5,82 +5,14 @@
 import {
   h, card, buildTable, Notes, numNode, naNode, isNA, count, na, fmtInt, fmtRate, fmtValue, fmtMonth, fmtDate,
   kindTag, chip, csvLink, api, filterParams, hrefFor, navigate, errorBox, monthAbbr,
-  restricted, restrictedNode, isRestrictedNum, isShown, signTone, diffTone
+  restrictedNode, isRestrictedNum, isShown, signTone, diffTone, helpTip,
 } from './lib.js';
 import { columnChart } from './chart.js';
+import {
+  PM, loc, rate, METRICS, METRIC_GROUPS, metricValue, groupStates, availableMetrics, isRestricted, helpFor,
+} from './metrics.js';
 
-// ---------------------------------------------------------------- measures of the trend selector
-
-const NO_LOC = 'no commit in this selection has line statistics';
-
-/** Commit LOC totals are unknown, not zero, when no commit of the selection has line statistics. */
-function loc(a, value) {
-  if (a.commits > 0 && a.loc_measured === 0) return na(NO_LOC);
-  return { v: value, n: a.loc_measured };
-}
-
-const PM = 'active person-months';
-
-/** A derived rate of an aggregate; rows without figures (withheld or absent) yield N/A instead of failing. */
-function rate(a, key) {
-  return (a && a.rates && a.rates[key]) || na('not available');
-}
-
-// group: the personal metric group a measure belongs to (commits | prs | reviews), or bugs.
-export const METRICS = [
-  { key: 'commits', group: 'commits', label: 'Commits', unit: 'commits', kind: 'int', get: (a) => count(a.commits) },
-  { key: 'commit_people', group: 'commits', label: 'People committing', unit: 'people', kind: 'int', get: (a) => count(a.commit_people) },
-  { key: 'commits_per_pm', group: 'commits', label: 'Commits per active person', unit: 'commits per active person-month', kind: 'rate', den: PM, get: (a) => rate(a, 'commits_per_pm') },
-  { key: 'added', group: 'commits', label: 'LOC added', unit: 'lines', kind: 'int', den: 'commits with line statistics', get: (a) => loc(a, a.added) },
-  { key: 'removed', group: 'commits', label: 'LOC removed', unit: 'lines', kind: 'int', den: 'commits with line statistics', get: (a) => loc(a, a.removed) },
-  { key: 'net', group: 'commits', label: 'Net LOC (added − removed)', unit: 'lines', kind: 'int', den: 'commits with line statistics', get: (a) => loc(a, a.added - a.removed) },
-  { key: 'added_per_pm', group: 'commits', label: 'LOC added per active person-month', unit: 'lines per active person-month', kind: 'rate', den: PM, get: (a) => rate(a, 'added_per_pm') },
-  { key: 'removed_per_pm', group: 'commits', label: 'LOC removed per active person-month', unit: 'lines per active person-month', kind: 'rate', den: PM, get: (a) => rate(a, 'removed_per_pm') },
-  { key: 'net_per_pm', group: 'commits', label: 'Net LOC per active person-month', unit: 'lines per active person-month', kind: 'rate', den: PM, get: (a) => rate(a, 'net_per_pm') },
-  { key: 'prs_authored', group: 'prs', label: 'PRs authored', unit: 'PRs', kind: 'int', get: (a) => count(a.prs_authored) },
-  { key: 'prs_completed', group: 'prs', label: 'PRs completed', unit: 'PRs', kind: 'int', get: (a) => count(a.prs_completed) },
-  { key: 'prs_merged', group: 'prs', label: 'PRs merged into the contribution branch', unit: 'PRs', kind: 'int', get: (a) => count(a.prs_merged) },
-  { key: 'revisions_per_pr', group: 'prs', label: 'Revisions per reviewed PR', unit: 'revisions per reviewed PR', kind: 'rate', den: 'reviewed PRs', get: (a) => rate(a, 'revisions_per_pr') },
-  { key: 'one_revision_pct', group: 'prs', label: 'One-revision share', unit: '% of reviewed PRs', kind: 'pct', den: 'reviewed PRs', get: (a) => rate(a, 'one_revision_pct') },
-  { key: 'cycle_median_seconds', group: 'prs', label: 'Median PR cycle time', unit: 'time from creation to completion', kind: 'duration', den: 'completed PRs', get: (a) => rate(a, 'cycle_median_seconds') },
-  { key: 'participations', group: 'reviews', label: 'Review participations', unit: 'reviewer–PR participations', kind: 'int', get: (a) => count(a.participations) },
-  { key: 'approvals', group: 'reviews', label: 'Approvals given', unit: 'PRs approved', kind: 'int', get: (a) => count(a.approvals) },
-  { key: 'comments', group: 'reviews', label: 'Review comments written', unit: 'comments', kind: 'int', get: (a) => count(a.comments) },
-  { key: 'bugs_raised', group: 'bugs', label: 'Bugs raised', unit: 'bugs', kind: 'int', bug: 'bugs_raised' },
-  { key: 'bugs_resolved', group: 'bugs', label: 'Bugs resolved', unit: 'bugs', kind: 'int', bug: 'bugs_resolved' },
-];
-
-const METRIC_GROUPS = [
-  ['commits', 'Commits and commit LOC'],
-  ['prs', 'Pull requests'],
-  ['reviews', 'Review participation'],
-  ['bugs', 'Bugs (mapped teams)'],
-];
-
-const BUG_SCOPE = 'bugs are counted for mapped teams and initiatives, not per person or report';
-
-/** Value of a measure for a month point or a team row. */
-function metricValue(metric, row) {
-  if (isRestricted(row)) return restricted();
-  if (metric.bug) return row[metric.bug] === undefined ? na(BUG_SCOPE) : count(row[metric.bug]);
-  return metric.get(row);
-}
-
-/** Personal metric group states; a team (subtree) view shows every group. */
-function groupStates(scope) {
-  const gs = { commits: 'visible', prs: 'visible', reviews: 'visible', info: {} };
-  if (scope.mode !== 'self') return gs;
-  for (const g of scope.groups || []) {
-    gs[g.key] = g.state;
-    gs.info[g.key] = g;
-  }
-  return gs;
-}
-
-function availableMetrics(scope, gs) {
-  const hasBugs = scope.mode !== 'self' && (scope.monthly || []).some((m) => m.bugs_raised !== undefined);
-  return METRICS.filter((m) => (m.group === 'bugs' ? hasBugs : gs[m.group] === 'visible'));
-}
+export { METRICS };
 
 // ---------------------------------------------------------------- activity states
 
@@ -95,14 +27,6 @@ const STATES = {
 function stateChip(state) {
   const [text, title] = STATES[state] || [state, ''];
   return chip(text, title, `state state-${state}`);
-}
-
-/**
- * Months, repositories and team rows the API withheld from this role: a month or repository carries
- * restricted: true, a team row state "restricted"; none of them has usable figures.
- */
-function isRestricted(row) {
-  return Boolean(row) && (row.restricted === true || row.state === 'restricted');
 }
 
 function restrictedCell() {
@@ -353,7 +277,7 @@ function stat(key, label, num, kind, unit, denominator) {
   else if (missing) figure = naNode(num && num.na, null);
   else figure = h('span', { class: `figure ${signTone(key, num.v)}`.trim() }, fmtValue(num.v, kind));
   return h('div', { class: 'stat', data: { stat: key } },
-    h('dt', null, label),
+    h('dt', null, label, helpTip(helpFor(key), label)),
     h('dd', { class: 'stat-value' }, figure, ' ', h('span', { class: 'unit' }, unit)),
     h('dd', { class: 'stat-den' }, missing ? ((num && num.na) || 'not available') : denominator(num)));
 }
@@ -437,7 +361,7 @@ function trendSection(st, scope, metrics, metric, ctx) {
   const toggleMonth = (month) => navigate({ month: st.month === month ? '' : month });
 
   const figure = h('figure', { class: 'chart-fig' },
-    h('figcaption', null, h('strong', { id: 'trend-title' }, metric.label), ' ', h('span', { class: 'muted' }, 'per month')));
+    h('figcaption', null, h('strong', { id: 'trend-title' }, metric.label), helpTip(helpFor(metric.key), metric.label), ' ', h('span', { class: 'muted' }, 'per month')));
   columnChart(figure, {
     months, kind: metric.kind, unit: metric.unit, selected: ctx.month, onSelect: toggleMonth,
     label: `${metric.label} per month, ${metric.unit}`,

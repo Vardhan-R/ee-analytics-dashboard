@@ -1,4 +1,4 @@
-/* Minimal view: one person or team at a time, four figures, one trend, the people below.
+/* Minimal view: one person or team at a time, four figures, one trend (measure chosen by the reader), the people below.
    Same palette as the detailed view; green and red only for net LOC sign and differences to the organisation. */
 
 :root {
@@ -12,6 +12,7 @@
   --bar-soft: #cde2fb;
   --good: #1a7f37;
   --bad: #c62828;
+  --axis: #a9a89f;
 }
 
 /* Dark theme: chosen by theme.js (first visit follows the system once, then the switch in the header). */
@@ -26,6 +27,7 @@
   --bar-soft: #1d3d63;
   --good: #89d185;
   --bad: #f48771;
+  --axis: #5a5a55;
 }
 
 *,
@@ -213,30 +215,156 @@ a {
   color: var(--ink-2);
 }
 
-.m-trend svg {
-  display: block;
+/* Trend: one measure by month, chosen with the selector. The chart itself is the detailed view's (chart.js). */
+.m-trend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+}
+
+.m-trend-head .m-h {
+  margin: 0;
+}
+
+.m-select select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 2px 2px 3px 0;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.m-select select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chart {
+  position: relative;
+}
+
+.chart-plot {
   width: 100%;
-  height: 96px;
+  min-height: 220px;
 }
 
-.m-months {
-  display: grid;
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--ink-2);
-  text-align: center;
+.chart-svg {
+  display: block;
+  overflow: visible;
 }
 
-.m-trend .bar {
+.chart-svg text {
+  font-family: inherit;
+}
+
+.chart-svg .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart-svg .baseline {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+
+.chart-svg .tick,
+.chart-svg .axis-title {
+  fill: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-svg .val-label {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-svg .na-mark,
+.chart-svg .restricted-mark {
+  fill: var(--ink-2);
+  font-size: 10px;
+}
+
+.chart-svg .bar.s1 {
   fill: var(--bar);
 }
 
-.m-trend .bar.partial {
+.chart-svg .hatch-bg.s1 {
   fill: var(--bar-soft);
 }
 
-.m-trend .bar.neg {
-  fill: var(--bad);
+.chart-svg .hatch-line.s1 {
+  stroke: var(--bar);
+  stroke-width: 2.2;
+}
+
+.chart-hits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chart-hit {
+  position: absolute;
+  border-radius: 3px;
+  pointer-events: auto;
+}
+
+.chart-hit:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.swatch.mtd {
+  background: repeating-linear-gradient(45deg, var(--bar) 0 2px, var(--bar-soft) 2px 4px);
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: 280px;
+  padding: 6px 9px;
+  background: var(--ink);
+  color: var(--page);
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.tip-row strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-sub {
+  opacity: 0.85;
 }
 
 .m-people {
@@ -308,10 +436,6 @@ a {
   .m-figs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 28px 20px;
-  }
-
-  .m-months .m-odd {
-    visibility: hidden;
   }
 
   .m-num {

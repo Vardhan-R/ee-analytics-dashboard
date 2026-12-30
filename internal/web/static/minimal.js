@@ -3,26 +3,32 @@
 // those are enforced by the server. Pages are built with DOM APIs only (no HTML strings).
 
 import {
-  h, svg, api, isNA, isRestrictedNum, fmtInt, fmtRate, fmtDuration, fmtSignedPct, fmtMonth, monthAbbr, signTone, diffTone,
+  h, api, isNA, isRestrictedNum, fmtInt, fmtRate, fmtDuration, fmtSignedPct, signTone, diffTone, helpTip, hideTip, hideHelp,
 } from './lib.js';
+import { columnChart, disposeCharts } from './chart.js';
+import { METRICS, METRIC_GROUPS, metricValue, groupStates, availableMetrics, helpFor } from './metrics.js';
 
 const main = document.getElementById('m-main');
 const through = document.getElementById('m-through');
 const classicLink = document.getElementById('m-classic');
 
-const PERIODS = [['all', 'All time'], ['6', 'Last 6 months'], ['3', 'Last 3 months']];
+// Period key → months counted back from the cutoff month (inclusive); 'all' = inception to cutoff.
+const PERIODS = [['all', 'All time'], ['5y', 'Last 5 years'], ['3y', 'Last 3 years'], ['1y', 'Last 1 year'], ['6m', 'Last 6 months']];
+const PERIOD_MONTHS = { '5y': 60, '3y': 36, '1y': 12, '6m': 6 };
+const DEFAULT_METRIC = 'net_per_pm';
 
 let meta = null;
 let tree = [];
 
-// ---------------------------------------------------------------- state in the address (#node=12&mode=self&period=6)
+// ---------------------------------------------------------------- state in the address (#node=12&mode=self&period=1y&metric=commits)
 
 function readState() {
   const q = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const node = Number(q.get('node')) || 0;
   const mode = q.get('mode') === 'self' ? 'self' : '';
   const period = PERIODS.some(([k]) => k === q.get('period')) ? q.get('period') : 'all';
-  return { node, mode, period };
+  const metric = METRICS.some((m) => m.key === q.get('metric')) ? q.get('metric') : '';
+  return { node, mode, period, metric };
 }
 
 function hashFor(st) {
@@ -30,6 +36,7 @@ function hashFor(st) {
   if (st.node) q.set('node', String(st.node));
   if (st.mode) q.set('mode', st.mode);
   if (st.period && st.period !== 'all') q.set('period', st.period);
+  if (st.metric && st.metric !== DEFAULT_METRIC) q.set('metric', st.metric);
   const s = q.toString();
   return s ? `#${s}` : '#';
 }
@@ -113,9 +120,9 @@ function controls(scope, st) {
   return h('div', { class: 'm-controls' }, ...out);
 }
 
-function figure(label, value, note) {
+function figure(key, label, value, note) {
   return h('div', { class: 'm-fig' },
-    h('dt', null, label),
+    h('dt', null, label, helpTip(helpFor(key), label)),
     h('dd', null, h('span', { class: 'm-num' }, value), note ? h('span', { class: 'm-note' }, note) : null));
 }
 
@@ -128,49 +135,59 @@ function figures(scope) {
   const mergedShare = s.prs_completed ? `${Math.round((100 * s.prs_merged) / s.prs_completed)}% of completed` : null;
   const perActive = r.completed_per_active && !isNA(r.completed_per_active) ? `${fmtRate(r.completed_per_active.v)} per active person` : null;
   return h('dl', { class: 'm-figs' },
-    figure('Net LOC per active person-month', numText(net, fmtRate, net && !isNA(net) ? signTone('net_per_pm', net.v) : ''),
+    figure('net_per_pm', 'Net LOC per active person-month', numText(net, fmtRate, net && !isNA(net) ? signTone('net_per_pm', net.v) : ''),
       versusOrg(cmp.net_per_pm)),
-    figure('PRs completed', countText(s.prs_completed), versusOrg(cmp.completed_per_active) || perActive),
-    figure('PRs merged', countText(s.prs_merged), mergedShare),
-    figure('Median PR cycle time', numText(r.cycle_median_seconds, fmtDuration), versusOrg(cmp.cycle_median_seconds)));
+    figure('prs_completed', 'PRs completed', countText(s.prs_completed), versusOrg(cmp.completed_per_active) || perActive),
+    figure('prs_merged', 'PRs merged', countText(s.prs_merged), mergedShare),
+    figure('cycle_median_seconds', 'Median PR cycle time', numText(r.cycle_median_seconds, fmtDuration), versusOrg(cmp.cycle_median_seconds)));
 }
 
-/** Net LOC per active person-month by month: one quiet bar chart, from the first month with activity. */
-function trend(scope) {
-  const months = scope.monthly || [];
-  const first = months.findIndex((m) => m.person_months > 0);
-  if (first < 0) return null;
-  const rows = months.slice(first).map((m) => ({ m, num: (m.rates || {}).net_per_pm }));
-  const values = rows.map((x) => (x.num && !isNA(x.num) && !isRestrictedNum(x.num) ? x.num.v : null));
-  const hi = Math.max(0, ...values.filter((v) => v !== null));
-  const lo = Math.min(0, ...values.filter((v) => v !== null));
-  const span = hi - lo || 1;
-  const width = 600;
-  const step = width / rows.length;
-  const barW = Math.min(step * 0.42, 26);
-  const height = 100;
-  const zero = (hi / span) * height;
-  const bars = rows.map((x, i) => {
-    const v = values[i];
-    const label = `${fmtMonth(x.m.month)}: ${v === null ? 'no value' : `${fmtRate(v)} lines`}${x.m.partial ? ' (month to date)' : ''}`;
-    if (v === null) return svg('g', null, svg('title', null, label));
-    const top = v >= 0 ? zero - (v / span) * height : zero;
-    const barH = Math.max(1, (Math.abs(v) / span) * height);
-    const cls = `bar${v < 0 ? ' neg' : ''}${x.m.partial ? ' partial' : ''}`;
-    return svg('rect', { class: cls, x: i * step + (step - barW) / 2, y: top, width: barW, height: barH }, svg('title', null, label));
+/** True when a month has any recorded activity (commits, PRs, reviews or bugs). */
+function active(m) {
+  return Boolean(m.person_months || m.commits || m.prs_authored || m.prs_completed || m.participations || m.bugs_raised || m.bugs_resolved);
+}
+
+/**
+ * One measure by month, chosen with the selector: a column chart with a y-axis, a calendar-aligned month axis
+ * and a tooltip (month, year, exact value) per column. "All time" starts at the first month with activity of
+ * this selection, not at the organisation's inception.
+ */
+function trend(scope, st) {
+  const monthly = scope.monthly || [];
+  const metrics = availableMetrics(scope, groupStates(scope));
+  if (!monthly.length || !metrics.length) return null;
+  const metric = metrics.find((m) => m.key === (st.metric || DEFAULT_METRIC)) || metrics.find((m) => m.key === DEFAULT_METRIC) || metrics[0];
+
+  let first = 0;
+  if (st.period === 'all') {
+    first = monthly.findIndex((m) => m.restricted || active(m));
+    if (first < 0) first = monthly.length - 1;
+  }
+  const rows = monthly.slice(first);
+
+  const select = h('select', {
+    id: 'm-metric', 'aria-label': 'Measure shown in the chart',
+    on: { change: (e) => go({ metric: e.target.value === DEFAULT_METRIC ? '' : e.target.value }) },
   });
-  const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Net LOC per active person-month by month' }, ...bars);
-  // One label per bar; on narrow screens every other label is hidden (the year shows on January and the first bar).
-  const labels = h('div', { class: 'm-months', css: { 'grid-template-columns': `repeat(${rows.length}, minmax(0, 1fr))` } },
-    ...rows.map((x, i) => {
-      const yy = i === 0 || x.m.month.endsWith('-01') ? ` ’${x.m.month.slice(2, 4)}` : '';
-      const odd = (rows.length - 1 - i) % 2 === 1 ? 'm-odd' : null;
-      return h('span', { class: odd, title: x.m.partial ? 'month to date' : null }, `${monthAbbr(x.m.month)}${yy}${x.m.partial ? '*' : ''}`);
-    }));
-  const partial = rows[rows.length - 1].m.partial ? h('p', { class: 'm-note' }, '* month to date') : null;
-  return h('section', { class: 'm-section m-trend' },
-    h('h2', { class: 'm-h' }, 'Net LOC per active person-month, by month'),
-    chart, labels, partial);
+  for (const [groupKey, groupLabel] of METRIC_GROUPS) {
+    const options = metrics.filter((m) => m.group === groupKey);
+    if (options.length) select.append(h('optgroup', { label: groupLabel }, options.map((m) => h('option', { value: m.key }, m.label))));
+  }
+  select.value = metric.key;
+
+  const head = h('div', { class: 'm-trend-head' },
+    h('h2', { class: 'm-h', id: 'm-trend-h' }, 'By month'),
+    h('label', { class: 'm-select' }, h('span', { class: 'sr-only' }, 'Measure'), select),
+    helpTip(helpFor(metric.key), metric.label));
+  const host = h('div', { class: 'm-chart' });
+  columnChart(host, {
+    months: rows.map((m) => ({ month: m.month, partial: m.partial })),
+    series: [{ label: metric.label, values: rows.map((m) => metricValue(metric, m)), den: metric.den }],
+    kind: metric.kind, unit: metric.unit, selected: '', onSelect: null, axis: 'calendar',
+    label: `${metric.label} per month, ${metric.unit}`,
+  });
+  const empty = rows.every((m) => !m.restricted && !active(m)) ? h('p', { class: 'm-note' }, 'No recorded activity in this period.') : null;
+  return h('section', { class: 'm-section m-trend', 'aria-labelledby': 'm-trend-h' }, head, host, empty);
 }
 
 function people(scope, st) {
@@ -209,7 +226,7 @@ function people(scope, st) {
 
 function periodParams(st) {
   if (st.period === 'all' || !meta || !meta.months || !meta.months.length) return {};
-  const n = Number(st.period);
+  const n = PERIOD_MONTHS[st.period];
   const months = meta.months;
   return { from: months[Math.max(0, months.length - n)], to: months[months.length - 1] };
 }
@@ -225,9 +242,15 @@ async function render() {
     const scope = await api('/api/scope', { node: st.node || undefined, mode: st.mode || undefined, ...periodParams(st) });
     through.textContent = scope.period && scope.period.data_through ? `Data through ${scope.period.data_through}` : '';
     const id = scope.node && !scope.node.is_root ? scope.node.id : 0;
-    classicLink.href = `/classic#/org${id || st.mode ? `?${[id ? `node=${id}` : '', st.mode ? 'mode=self' : ''].filter(Boolean).join('&')}` : ''}`;
+    const q = [id ? `node=${id}` : '', st.mode ? 'mode=self' : '', st.metric ? `metric=${st.metric}` : ''].filter(Boolean).join('&');
+    classicLink.href = `/classic#/org${q ? `?${q}` : ''}`;
     document.title = `${scope.node.name} · Engineering activity`;
-    main.replaceChildren(...heading(scope, st), controls(scope, st), figures(scope), ...[trend(scope), people(scope, st)].filter(Boolean));
+    hideTip();
+    hideHelp();
+    disposeCharts();
+    // The chart measures its own width, so the page is in the document before the chart is drawn into it.
+    main.replaceChildren(...heading(scope, st), controls(scope, st), figures(scope));
+    for (const part of [trend(scope, st), people(scope, st)]) if (part) main.append(part);
   } catch (err) {
     main.replaceChildren(h('p', { class: 'm-muted' }, `Could not load the numbers: ${(err && err.message) || 'unexpected error'}.`));
   } finally {
